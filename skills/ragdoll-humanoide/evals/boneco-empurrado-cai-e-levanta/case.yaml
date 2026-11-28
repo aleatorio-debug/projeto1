@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: boneco-empurrado-cai-e-levanta
+expected_outcome: |
+  Um arquivo boneco.html com three.js r128 fixado, um humanoide com esqueleto de nomes Mixamo
+  e física de ragdoll ativo. O boneco anda com animação gerada por código; o clique acha o
+  boneco e aplica um empurrão; ele cai mole e levanta sozinho depois de alguns segundos.

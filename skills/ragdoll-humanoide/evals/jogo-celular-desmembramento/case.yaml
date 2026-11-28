@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: jogo-celular-desmembramento
+expected_outcome: |
+  Um jogo em jogo.html, leve para celular: toque na tela dispara uma flecha com física para o
+  ponto tocado; inimigos humanoides com ragdoll correm em direção ao jogador; o acerto é
+  detectado por parte do corpo e um acerto em braço ou perna arranca o membro como um pedaço
+  solto com física própria.
