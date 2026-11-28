@@ -76,7 +76,8 @@
   .chip:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
   .chip .ponto { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }
   .chip[aria-pressed="true"] .ponto { background: var(--bone); border-color: var(--bone); }
-  .chip.destaque { border-color: var(--bone); }
+  .chip.destaque, .chip.rag { border-color: var(--bone); }
+  .divisor { width: 1px; align-self: stretch; background: var(--panel-line); margin: 2px 4px; }
 </style>
 
 <canvas id="cena" aria-label="Corpo humanoide em pé, parado, com esqueleto para animação"></canvas>
@@ -96,6 +97,10 @@
   <button class="chip" type="button" data-anim="acenar" aria-pressed="false"><span class="ponto"></span>Acenar</button>
   <button class="chip destaque" type="button" data-anim="aleatoria" aria-pressed="false"><span class="ponto"></span>Gerar aleatória</button>
   <button class="chip" type="button" data-anim="parar">Parar</button>
+  <span class="divisor" aria-hidden="true"></span>
+  <button class="chip rag" type="button" data-rag="cair" aria-pressed="false"><span class="ponto"></span>Ragdoll</button>
+  <button class="chip rag" type="button" data-rag="empurrar">Empurrar</button>
+  <button class="chip rag" type="button" data-rag="levantar">Levantar</button>
 </nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -127,7 +132,7 @@
   scene.add(contra);
 
   // Chão: só a sombra
-  const chao = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity: 0.18 }));
+  const chao = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.18 }));
   chao.rotation.x = -Math.PI / 2;
   chao.receiveShadow = true;
   scene.add(chao);
@@ -456,7 +461,7 @@
   let atual = null;
   const botoes = Array.from(document.querySelectorAll('[data-anim]'));
   const info = document.getElementById('info');
-  const BASE = 'Arraste para girar · ' + NOMES.length + ' ossos';
+  const BASE = NOMES.length + ' ossos · puxe o corpo ou arraste o fundo para girar';
   function marcar(nome) { botoes.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.anim === nome))); }
   function descartar(acao, ms) {
     setTimeout(() => {
@@ -465,6 +470,7 @@
     }, ms);
   }
   function tocar(nome) {
+    if (modo !== 'normal') { pendente = nome; levantar(); return; }
     const t0 = performance.now();
     const { clip, loop } = geradores[nome]();
     const ms = performance.now() - t0;
@@ -479,6 +485,7 @@
     info.textContent = clip.name + ' · gerada em ' + ms.toFixed(1).replace('.', ',') + ' ms';
   }
   function parar() {
+    if (modo !== 'normal') { pendente = null; levantar(); return; }
     if (atual) { const v = atual; atual = null; v.fadeOut(0.15); descartar(v, 200); }
     marcar(null);
     info.textContent = BASE;
@@ -510,7 +517,280 @@
   //   humanoide.ossos.RightArm.rotation.z = -1
   window.humanoide = { corpo, ossos, mixer, geradores, tocar, parar };
 
-  // ---------- Câmera orbitando com arraste ----------
+  // ---------- Ragdoll (física) ----------
+  // Pontos com massa nas articulações, ligados por hastes (integração de Verlet).
+  // A física move os pontos; depois cada osso é girado para seguir seus pontos.
+  scene.add(sol.target);
+  const PONTOS = [
+    // nome, osso, deslocamento local, raio, faz parte do tronco rígido
+    ['pelvis', 'Hips', [0, 0, 0], 0.11, true],
+    ['spine', 'Spine', [0, 0, 0], 0.11, true],
+    ['chest', 'Chest', [0, 0, 0], 0.11, true],
+    ['neck', 'Neck', [0, 0, 0], 0.05, true],
+    ['frente', 'Chest', [0, -0.05, 0.12], 0.03, true],
+    ['hipL', 'LeftUpLeg', [0, 0, 0], 0.07, true], ['hipR', 'RightUpLeg', [0, 0, 0], 0.07, true],
+    ['shoulderL', 'LeftArm', [0, 0, 0], 0.06, true], ['shoulderR', 'RightArm', [0, 0, 0], 0.06, true],
+    ['head', 'Head', [0, 0.095, 0.005], 0.12, false],
+    ['kneeL', 'LeftLeg', [0, 0, 0], 0.05, false], ['kneeR', 'RightLeg', [0, 0, 0], 0.05, false],
+    ['ankleL', 'LeftFoot', [0, 0, 0], 0.04, false], ['ankleR', 'RightFoot', [0, 0, 0], 0.04, false],
+    ['toeL', 'LeftFoot', [0, -0.055, 0.17], 0.03, false], ['toeR', 'RightFoot', [0, -0.055, 0.17], 0.03, false],
+    ['elbowL', 'LeftForeArm', [0, 0, 0], 0.04, false], ['elbowR', 'RightForeArm', [0, 0, 0], 0.04, false],
+    ['wristL', 'LeftHand', [0, 0, 0], 0.03, false], ['wristR', 'RightHand', [0, 0, 0], 0.03, false],
+    ['tipL', 'LeftHand', [0.01, -0.125, 0.005], 0.025, false], ['tipR', 'RightHand', [-0.01, -0.125, 0.005], 0.025, false]
+  ];
+  const NP = PONTOS.length;
+  const idx = {}; PONTOS.forEach((p, i) => { idx[p[0]] = i; });
+  const pts = PONTOS.map(() => new THREE.Vector3());
+  const ant = PONTOS.map(() => new THREE.Vector3());
+  const cacheAtual = PONTOS.map(() => new THREE.Vector3());
+  const cacheAnt = PONTOS.map(() => new THREE.Vector3());
+  let cacheDt = 1 / 60;
+
+  function lerPontos(destino) {
+    corpo.updateMatrixWorld(true);
+    PONTOS.forEach(([, osso, off], i) => {
+      destino[i].set(off[0], off[1], off[2]);
+      ossos[osso].localToWorld(destino[i]);
+    });
+  }
+  const repouso = PONTOS.map(() => new THREE.Vector3());
+  lerPontos(repouso);
+  lerPontos(cacheAtual); lerPontos(cacheAnt);
+  const R = (a, b) => repouso[idx[a]].distanceTo(repouso[idx[b]]);
+
+  // Restrições: [a, b, mín, máx, rigidez]
+  const hastes = [];
+  const haste = (a, b, k) => { const d = R(a, b); hastes.push([idx[a], idx[b], d, d, k || 1]); };
+  const faixa = (a, b, min, max, k) => hastes.push([idx[a], idx[b], min, max, k || 0.5]);
+  const rigidos = PONTOS.filter(p => p[4]).map(p => p[0]);
+  for (let i = 0; i < rigidos.length; i++) for (let j = i + 1; j < rigidos.length; j++) haste(rigidos[i], rigidos[j]);
+  haste('neck', 'head');
+  for (const s of ['L', 'R']) {
+    haste('shoulder' + s, 'elbow' + s); haste('elbow' + s, 'wrist' + s); haste('wrist' + s, 'tip' + s);
+    haste('hip' + s, 'knee' + s); haste('knee' + s, 'ankle' + s); haste('ankle' + s, 'toe' + s);
+    faixa('head', 'shoulder' + s, R('head', 'shoulder' + s) * 0.8, R('head', 'shoulder' + s) * 1.15);
+    faixa('shoulder' + s, 'wrist' + s, 0.12, 9);
+    faixa('elbow' + s, 'tip' + s, R('elbow' + s, 'tip' + s) * 0.88, R('elbow' + s, 'tip' + s) * 1.01);
+    faixa('hip' + s, 'ankle' + s, 0.30, 9);
+    faixa('knee' + s, 'toe' + s, R('knee' + s, 'toe' + s) * 0.86, R('knee' + s, 'toe' + s) * 1.03);
+    faixa('knee' + s, 'chest', 0.40, 9);
+  }
+  faixa('head', 'frente', R('head', 'frente') * 0.75, R('head', 'frente') * 1.2);
+  faixa('kneeL', 'kneeR', 0.09, 9); faixa('ankleL', 'ankleR', 0.08, 9);
+
+  // Cadeias de ossos e direções de repouso
+  const CADEIAS = [];
+  for (const [lado, s] of [['Left', 'L'], ['Right', 'R']]) {
+    CADEIAS.push([lado + 'Arm', 'T', 'shoulder' + s, 'elbow' + s]);
+    CADEIAS.push([lado + 'ForeArm', lado + 'Arm', 'elbow' + s, 'wrist' + s]);
+    CADEIAS.push([lado + 'Hand', lado + 'ForeArm', 'wrist' + s, 'tip' + s]);
+    CADEIAS.push([lado + 'UpLeg', 'T', 'hip' + s, 'knee' + s]);
+    CADEIAS.push([lado + 'Leg', lado + 'UpLeg', 'knee' + s, 'ankle' + s]);
+    CADEIAS.push([lado + 'Foot', lado + 'Leg', 'ankle' + s, 'toe' + s]);
+  }
+  CADEIAS.push(['Head', 'T', 'neck', 'head']);
+  const dirRepouso = {};
+  CADEIAS.forEach(([b, , a, c]) => { dirRepouso[b] = new THREE.Vector3().subVectors(repouso[idx[c]], repouso[idx[a]]).normalize(); });
+
+  const W = { T: new THREE.Quaternion() };
+  CADEIAS.forEach(([b]) => { W[b] = new THREE.Quaternion(); });
+  const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4();
+  const _rw = new THREE.Vector3(), _c = new THREE.Vector3(), _dq = new THREE.Quaternion();
+  function calcularQuadros() {
+    _x.subVectors(pts[idx.hipL], pts[idx.hipR]).normalize();
+    _y.subVectors(pts[idx.neck], pts[idx.pelvis]);
+    _y.addScaledVector(_x, -_x.dot(_y)).normalize();
+    _z.crossVectors(_x, _y);
+    W.T.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+    for (const [b, pai, a, c] of CADEIAS) {
+      _rw.copy(dirRepouso[b]).applyQuaternion(W[pai]);
+      _c.subVectors(pts[idx[c]], pts[idx[a]]).normalize();
+      if (_rw.dot(_c) < -0.995) continue; // direção quase invertida: mantém o quadro anterior
+      _dq.setFromUnitVectors(_rw, _c);
+      W[b].multiplyQuaternions(_dq, W[pai]);
+    }
+  }
+
+  const fixo = new Set(); // pontos presos pelo dedo/mouse
+  const _d = new THREE.Vector3(), _f = new THREE.Vector3(), _seg = new THREE.Vector3();
+  function resolver() {
+    for (const [a, b, min, max, k] of hastes) {
+      const pa = pts[a], pb = pts[b];
+      _d.subVectors(pb, pa);
+      const dist = _d.length() || 1e-6;
+      const alvoD = Math.min(max, Math.max(min, dist));
+      if (alvoD === dist) continue;
+      const wa = fixo.has(a) ? 0 : 1, wb = fixo.has(b) ? 0 : 1;
+      if (wa + wb === 0) continue;
+      const corr = ((dist - alvoD) / dist) * k / (wa + wb);
+      pa.addScaledVector(_d, corr * wa);
+      pb.addScaledVector(_d, -corr * wb);
+    }
+  }
+  // Move a ponta (dois pontos) para um lado e a articulação para o outro, com limite por passo
+  const MAXC = 0.006;
+  function empurraPar(i, j, k, dir, q) {
+    if (!fixo.has(i)) pts[i].addScaledVector(dir, q * 0.5);
+    if (!fixo.has(j)) pts[j].addScaledVector(dir, q * 0.5);
+    if (!fixo.has(k)) pts[k].addScaledVector(dir, -q * 0.5);
+  }
+  // Dobradiças: cotovelo e joelho só dobram para o lado certo; pé aponta para a frente
+  function dobradicas() {
+    calcularQuadros();
+    for (const s of ['L', 'R']) {
+      const lado = s === 'L' ? 'Left' : 'Right';
+      // cotovelo: o antebraço vai para a frente do braço
+      _f.set(0, 0, 1).applyQuaternion(W[lado + 'Arm']);
+      let d = _d.subVectors(pts[idx['wrist' + s]], pts[idx['elbow' + s]]).dot(_f);
+      if (d < -0.01) empurraPar(idx['wrist' + s], idx['tip' + s], idx['elbow' + s], _f, Math.min(-d, MAXC));
+      // joelho: a canela vai para trás da coxa
+      _f.set(0, 0, 1).applyQuaternion(W[lado + 'UpLeg']);
+      d = _d.subVectors(pts[idx['ankle' + s]], pts[idx['knee' + s]]).dot(_f);
+      if (d > 0.01) empurraPar(idx['ankle' + s], idx['toe' + s], idx['knee' + s], _f, -Math.min(d, MAXC));
+      // pé para a frente
+      _f.set(0, 0, 1).applyQuaternion(W[lado + 'Leg']);
+      d = _d.subVectors(pts[idx['toe' + s]], pts[idx['ankle' + s]]).dot(_f);
+      if (d < 0.05 && !fixo.has(idx['toe' + s])) pts[idx['toe' + s]].addScaledVector(_f, Math.min(0.05 - d, MAXC));
+    }
+  }
+  // Braços, pernas e cabeça não atravessam o tronco
+  const MEMBROS = ['head', 'elbowL', 'elbowR', 'wristL', 'wristR', 'tipL', 'tipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'toeL', 'toeR'].map(n => idx[n]);
+  const RAIO_TRONCO = 0.12;
+  function colisaoTronco() {
+    const a = pts[idx.pelvis], b = pts[idx.neck];
+    _seg.subVectors(b, a);
+    const L2 = _seg.lengthSq();
+    for (const i of MEMBROS) {
+      if (i === idx.head) continue;
+      const p = pts[i];
+      const t = Math.max(0, Math.min(1, _d.subVectors(p, a).dot(_seg) / L2));
+      _f.copy(a).addScaledVector(_seg, t);
+      _d.subVectors(p, _f);
+      const dist = _d.length(), min = RAIO_TRONCO + PONTOS[i][3];
+      if (dist < min && dist > 1e-6 && !fixo.has(i)) p.addScaledVector(_d, Math.min(min - dist, 0.01) / dist);
+    }
+  }
+  function chao2() {
+    for (let i = 0; i < NP; i++) {
+      const r = PONTOS[i][3];
+      if (pts[i].y < r) pts[i].y = r;
+    }
+  }
+
+  const G = -9.8, PASSO = 1 / 120, VMAX = 12;
+  let acumulado = 0;
+  const alvosFixos = new Map();
+  function fisica(dt) {
+    acumulado += Math.min(dt, 0.05);
+    while (acumulado >= PASSO) {
+      acumulado -= PASSO;
+      for (let i = 0; i < NP; i++) {
+        const p = pts[i], q = ant[i];
+        if (fixo.has(i)) { q.copy(p); p.copy(alvosFixos.get(i)); continue; }
+        _d.subVectors(p, q).multiplyScalar(0.996);
+        // atrito estático: parado no chão continua parado (evita tremedeira)
+        if (p.y <= PONTOS[i][3] + 0.004 && _d.lengthSq() < (0.3 * PASSO) ** 2) _d.set(0, 0, 0);
+        else if (_d.lengthSq() < (0.35 * PASSO) ** 2) _d.multiplyScalar(0.85);
+        const lim = VMAX * PASSO;
+        if (_d.length() > lim) _d.setLength(lim);
+        q.copy(p);
+        p.add(_d);
+        p.y += G * PASSO * PASSO;
+        // atrito no chão
+        if (p.y <= PONTOS[i][3] + 0.002) {
+          p.x = q.x + (p.x - q.x) * 0.82;
+          p.z = q.z + (p.z - q.z) * 0.82;
+        }
+      }
+      for (let it = 0; it < 10; it++) {
+        resolver();
+        if (it === 4 || it === 9) { dobradicas(); colisaoTronco(); }
+        chao2();
+      }
+    }
+  }
+
+  const _inv = new THREE.Quaternion();
+  function aplicarOssos() {
+    calcularQuadros();
+    ossos.Hips.position.copy(pts[idx.pelvis]);
+    ossos.Hips.quaternion.copy(W.T);
+    for (const b of ['Spine', 'Chest', 'Neck', 'LeftShoulder', 'RightShoulder']) ossos[b].quaternion.identity();
+    for (const [b, pai] of CADEIAS) {
+      _inv.copy(W[pai]).invert();
+      ossos[b].quaternion.multiplyQuaternions(_inv, W[b]);
+    }
+  }
+
+  // ---------- Modos: normal / ragdoll / levantando ----------
+  let modo = 'normal', pendente = null;
+  let blend = null;
+  const botoesRag = Array.from(document.querySelectorAll('[data-rag]'));
+  function marcarRag() {
+    botoesRag.forEach(b => { if (b.dataset.rag === 'cair') b.setAttribute('aria-pressed', String(modo === 'ragdoll')); });
+  }
+  function entrarRagdoll() {
+    if (modo === 'ragdoll') return;
+    // Começa da pose atual, com a velocidade que o corpo já tinha
+    const esc = PASSO / Math.max(cacheDt, 1 / 240);
+    for (let i = 0; i < NP; i++) {
+      pts[i].copy(cacheAtual[i]);
+      ant[i].copy(cacheAtual[i]).addScaledVector(_d.subVectors(cacheAtual[i], cacheAnt[i]), -esc);
+    }
+    if (atual) atual = null;
+    mixer.stopAllAction();
+    marcar(null);
+    blend = null;
+    acumulado = 0;
+    modo = 'ragdoll';
+    marcarRag();
+    info.textContent = 'Ragdoll · arraste partes do corpo';
+  }
+  function empurrar(forca) {
+    entrarRagdoll();
+    const ang = Math.random() * TAU;
+    const dir = new THREE.Vector3(Math.cos(ang), 0.15 + Math.random() * 0.25, Math.sin(ang));
+    const pesos = { head: 1, neck: 1, chest: 1, shoulderL: 1, shoulderR: 1, frente: 1, spine: 0.7, pelvis: 0.45, hipL: 0.45, hipR: 0.45, elbowL: 0.8, elbowR: 0.8 };
+    for (const n in pesos) ant[idx[n]].addScaledVector(dir, -forca * pesos[n] * PASSO);
+  }
+  function levantar() {
+    if (modo === 'normal') return;
+    if (modo === 'ragdoll') {
+      fixo.clear();
+      blend = {
+        t: 0, dur: 0.9,
+        q: NOMES.map(n => ossos[n].quaternion.clone()),
+        p: ossos.Hips.position.clone()
+      };
+      modo = 'levantando';
+      marcarRag();
+      info.textContent = 'Levantando…';
+    }
+  }
+  const _qi = new THREE.Quaternion(), _pr = new THREE.Vector3(0, QUADRIL_Y, 0);
+  function passoLevantar(dt) {
+    blend.t += dt;
+    const k = suave(0, blend.dur, blend.t);
+    NOMES.forEach((n, i) => ossos[n].quaternion.copy(blend.q[i]).slerp(_qi, k));
+    ossos.Hips.position.lerpVectors(blend.p, _pr, k);
+    if (blend.t >= blend.dur) {
+      blend = null;
+      modo = 'normal';
+      info.textContent = BASE;
+      if (pendente) { const n = pendente; pendente = null; tocar(n); }
+    }
+  }
+  botoesRag.forEach(b => b.addEventListener('click', () => {
+    const acao = b.dataset.rag;
+    if (acao === 'cair') {
+      if (modo === 'ragdoll') return levantar();
+      entrarRagdoll();
+      empurrar(0.6);
+    } else if (acao === 'empurrar') empurrar(3.5 + Math.random() * 2.5);
+    else if (acao === 'levantar') levantar();
+  }));
+
+  // ---------- Câmera e arraste ----------
   let azimute = 0.35, elevacao = 0.08, dist = 4.2;
   function posCamera() {
     camera.position.set(
@@ -520,15 +800,57 @@
     );
     camera.lookAt(alvo);
   }
-  let arrastando = false, ux = 0, uy = 0;
-  canvas.addEventListener('pointerdown', e => { arrastando = true; ux = e.clientX; uy = e.clientY; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', e => {
-    if (!arrastando) return;
-    azimute -= (e.clientX - ux) * 0.008;
-    elevacao = Math.max(-0.2, Math.min(0.9, elevacao + (e.clientY - uy) * 0.005));
-    ux = e.clientX; uy = e.clientY;
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const plano = new THREE.Plane(), _hit = new THREE.Vector3();
+  const malhas = [];
+  corpo.traverse(o => { if (o.isMesh && o.material === mat) malhas.push(o); });
+  function raio(e) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+  }
+  let arrastando = false, puxando = -1, ux = 0, uy = 0;
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    raio(e);
+    const hit = ray.intersectObjects(malhas, false)[0];
+    if (hit) {
+      if (modo !== 'ragdoll') { lerPontos(cacheAtual); entrarRagdoll(); }
+      let melhor = 0, md = Infinity;
+      for (let i = 0; i < NP; i++) { const d = pts[i].distanceTo(hit.point); if (d < md) { md = d; melhor = i; } }
+      puxando = melhor;
+      plano.setFromNormalAndCoplanarPoint(camera.getWorldDirection(_hit).negate(), pts[melhor]);
+      alvosFixos.set(melhor, pts[melhor].clone());
+      fixo.add(melhor);
+      canvas.style.cursor = 'grabbing';
+    } else {
+      arrastando = true; ux = e.clientX; uy = e.clientY;
+    }
   });
-  const soltar = () => { arrastando = false; };
+  canvas.addEventListener('pointermove', e => {
+    if (puxando >= 0) {
+      raio(e);
+      if (ray.ray.intersectPlane(plano, _hit)) {
+        _hit.y = Math.max(_hit.y, PONTOS[puxando][3]);
+        alvosFixos.get(puxando).copy(_hit);
+      }
+      return;
+    }
+    if (arrastando) {
+      azimute -= (e.clientX - ux) * 0.008;
+      elevacao = Math.max(-0.2, Math.min(0.9, elevacao + (e.clientY - uy) * 0.005));
+      ux = e.clientX; uy = e.clientY;
+      return;
+    }
+    if (e.pointerType === 'mouse') {
+      raio(e);
+      canvas.style.cursor = ray.intersectObjects(malhas, false).length ? 'pointer' : 'grab';
+    }
+  });
+  const soltar = () => {
+    arrastando = false;
+    if (puxando >= 0) { fixo.delete(puxando); alvosFixos.delete(puxando); puxando = -1; canvas.style.cursor = ''; }
+  };
   canvas.addEventListener('pointerup', soltar);
   canvas.addEventListener('pointercancel', soltar);
 
@@ -551,12 +873,30 @@
   new MutationObserver(atualizarCores).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   const relogio = new THREE.Clock();
+  const _seguir = new THREE.Vector3();
   function quadro() {
-    mixer.update(relogio.getDelta());
+    const dt = Math.min(relogio.getDelta(), 0.1);
+    if (modo === 'ragdoll') { fisica(dt); aplicarOssos(); }
+    else {
+      if (modo === 'levantando') passoLevantar(dt);
+      else mixer.update(dt);
+      // guarda as posições para o ragdoll herdar a velocidade
+      for (let i = 0; i < NP; i++) cacheAnt[i].copy(cacheAtual[i]);
+      lerPontos(cacheAtual);
+      cacheDt = dt || 1 / 60;
+    }
+    // câmera e sombra acompanham o corpo
+    const hy = Math.min(1, Math.max(0, ossos.Hips.position.y / QUADRIL_Y));
+    _seguir.set(ossos.Hips.position.x, modo === 'normal' ? 0.92 : 0.36 + 0.56 * hy, ossos.Hips.position.z);
+    alvo.lerp(_seguir, 1 - Math.pow(0.02, dt));
+    sol.target.position.set(alvo.x, 0, alvo.z);
+    sol.position.set(alvo.x + 1.6, 3.2, alvo.z + 2.2);
+    chao.position.set(alvo.x, 0, alvo.z);
     posCamera();
     renderer.render(scene, camera);
     requestAnimationFrame(quadro);
   }
+  window.humanoide.ragdoll = { cair: () => { entrarRagdoll(); empurrar(0.6); }, empurrar, levantar, _pts: pts, _ant: ant, _passo: dt => { fisica(dt); aplicarOssos(); } };
   window.addEventListener('resize', redimensionar);
   redimensionar();
   quadro();
