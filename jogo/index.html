@@ -1,0 +1,2162 @@
+<title>Arqueiro da Muralha</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@500;700&display=swap">
+<style>
+  /* Layout: jogo em tela cheia; placar no topo, flechas na base, telas de início/fim por cima.
+     Visual único de propósito (céu claro + painéis escuros), igual nos temas claro e escuro. */
+  :root {
+    --sky-top: #7fb8e6;
+    --sky-mid: #cfe6f5;
+    --sky-low: #f3e7cf;
+    --ink: #fdf7ea;
+    --ink-dim: #d9cfb8;
+    --panel: rgba(28, 22, 18, 0.62);
+    --panel-solid: #221b16;
+    --line: rgba(253, 247, 234, 0.18);
+    --gold: #f2b544;
+    --blood: #d8402f;
+    --wood: #b5793f;
+    --heal: #6fcf7a;
+    --font-display: "Cinzel", "Georgia", serif;
+    --font-body: "Inter", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 46%, var(--sky-low) 62%, #d9d2b4 100%);
+    background-color: var(--sky-mid);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+  #cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* Placar */
+  .hud {
+    position: fixed; left: 0; right: 0; top: 0;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px;
+    pointer-events: none;
+  }
+  .hud > * { pointer-events: auto; }
+  .bloco { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .onda { font: 700 13px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+  .barra { width: min(150px, 34vw); height: 9px; border-radius: 6px; background: rgba(0,0,0,.45); overflow: hidden; border: 1px solid var(--line); }
+  .barra i { display: block; height: 100%; width: 100%; background: var(--wood); transition: width .2s; }
+  .rot { font-size: 11px; color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.6); display: flex; gap: 6px; align-items: center; }
+  .coracoes { letter-spacing: 1px; color: var(--blood); font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .pontos { text-align: center; font: 900 26px/1 var(--font-display); color: var(--ink); text-shadow: 0 2px 4px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; }
+  .combo { display: block; font: 700 12px/1.4 var(--font-body); color: var(--gold); min-height: 17px; }
+  .direita { display: flex; justify-content: flex-end; gap: 6px; }
+  .icone {
+    width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font: 700 15px/1 var(--font-body);
+    display: grid; place-items: center; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .icone:focus-visible, .flecha:focus-visible, .botao:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* Seletor de flechas */
+  .arsenal {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .flecha {
+    pointer-events: auto;
+    min-width: 72px; padding: 8px 10px 7px; border-radius: 14px;
+    border: 1.5px solid var(--line); background: var(--panel); color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    font: 700 12px/1 var(--font-body);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    position: relative; overflow: hidden;
+  }
+  .flecha small { font: 500 10px/1 var(--font-body); color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .flecha[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .flecha:disabled { opacity: .45; }
+  .flecha .carga { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--gold); transition: width .25s; }
+  .flecha svg { width: 22px; height: 16px; }
+
+  /* Mensagens no meio da tela */
+  .aviso {
+    position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%);
+    font: 900 clamp(22px, 7vw, 40px)/1.1 var(--font-display); color: var(--ink); text-align: center;
+    text-shadow: 0 3px 8px rgba(0,0,0,.6); pointer-events: none; white-space: nowrap;
+    opacity: 0; transition: opacity .25s, transform .25s;
+  }
+  .aviso.ver { opacity: 1; transform: translate(-50%, -58%); }
+  .aviso small { display: block; font: 700 14px/1.6 var(--font-body); color: var(--ink); letter-spacing: .02em; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 0 10px rgba(0,0,0,.45); }
+  .estalo {
+    position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%) scale(.8);
+    font: 900 clamp(18px, 5.5vw, 28px)/1 var(--font-display); color: var(--gold);
+    text-shadow: 0 2px 6px rgba(0,0,0,.65); pointer-events: none; opacity: 0; white-space: nowrap;
+  }
+  .estalo.ver { animation: estalo .9s ease-out forwards; }
+  @keyframes estalo { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.6); } 15% { opacity: 1; transform: translate(-50%,-50%) scale(1.08); } 70% { opacity: 1; transform: translate(-50%,-62%) scale(1); } 100% { opacity: 0; transform: translate(-50%,-80%) scale(1); } }
+  .dano { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .0); transition: box-shadow .35s; }
+  .dano.ver { box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .55); transition: none; }
+
+  /* Telas de início, pausa e fim */
+  .tela {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: radial-gradient(ellipse at 50% 40%, rgba(20,15,12,.35), rgba(20,15,12,.78));
+  }
+  .cartao {
+    width: min(420px, 100%); box-sizing: border-box; padding: 26px 22px 22px;
+    background: rgba(28, 22, 18, .88); border: 1px solid var(--line); border-radius: 20px;
+    text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.45);
+  }
+  .cartao h1 { margin: 0 0 4px; font: 900 clamp(28px, 8.5vw, 40px)/1.05 var(--font-display); color: var(--gold); text-wrap: balance; letter-spacing: .01em; }
+  .cartao h2 { margin: 0 0 6px; font: 900 28px/1.1 var(--font-display); color: var(--ink); }
+  .cartao p { margin: 0 0 14px; color: var(--ink-dim); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+  .regras { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 8px; text-align: left; font-size: 13.5px; color: var(--ink); }
+  .regras li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; line-height: 1.4; }
+  .regras b { color: var(--gold); font-weight: 700; }
+  .regras span.n { color: var(--gold); font: 900 14px/1.4 var(--font-display); }
+  .botao {
+    width: 100%; padding: 14px 16px; border-radius: 14px; border: 0; cursor: pointer;
+    background: var(--gold); color: #2a1d0c; font: 900 17px/1 var(--font-display); letter-spacing: .04em;
+  }
+  .botao.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 10px; font: 700 14px/1 var(--font-body); }
+  .recorde { margin-top: 12px; font-size: 12.5px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .placar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 18px; }
+  .placar div { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 12px; padding: 10px 4px; }
+  .placar b { display: block; font: 900 22px/1.1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .placar span { font-size: 11px; color: var(--ink-dim); }
+  .creditos { margin-top: 12px; font-size: 11px; color: var(--ink-dim); opacity: .8; }
+  .carregando { font: 700 13px/1 var(--font-body); color: var(--ink-dim); margin-top: 10px; min-height: 13px; }
+</style>
+
+<canvas id="cena" aria-label="Campo de batalha visto de cima da muralha"></canvas>
+
+<div class="hud">
+  <div class="bloco">
+    <span class="onda" id="txtOnda">Onda 1</span>
+    <span class="rot">Barricada</span>
+    <span class="barra" aria-hidden="true"><i id="barraPortao"></i></span>
+    <span class="coracoes" id="coracoes" aria-label="Vida do arqueiro">♥♥♥♥♥</span>
+  </div>
+  <div class="pontos"><span id="txtPontos">0</span><span class="combo" id="txtCombo"></span></div>
+  <div class="direita">
+    <button class="icone" id="btnSom" type="button" aria-label="Som ligado" title="Som">♪</button>
+    <button class="icone" id="btnPausa" type="button" aria-label="Pausar" title="Pausar">II</button>
+  </div>
+</div>
+
+<div class="arsenal" role="group" aria-label="Tipo de flecha">
+  <button class="flecha" type="button" data-flecha="normal" aria-pressed="true">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 8h15M14 4l5 4-5 4M2 5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Flecha<small>∞</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="tripla" aria-pressed="false">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 3h13M2 8h15M2 13h13M13 1l3 2-3 2M15 6l3 2-3 2M13 11l3 2-3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Tripla<small id="qtdTripla">×3</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="explosiva" aria-pressed="false">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 8h11M2 5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="17" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M17 2.5v-1M21.5 4l1-1M21.5 12l1 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    Explosiva<small id="qtdExplosiva">×2</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="chuva" aria-pressed="false" disabled>
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M5 1v9M11 3v10M17 1v9M3 8l2 3 2-3M9 11l2 3 2-3M15 8l2 3 2-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Chuva<small id="qtdChuva">0/8</small><span class="carga" id="cargaChuva"></span>
+  </button>
+</div>
+
+<div class="dano" id="vinheta"></div>
+<div class="aviso" id="aviso"></div>
+<div class="estalo" id="estalo"></div>
+
+<div class="tela" id="telaInicio">
+  <div class="cartao">
+    <h1>Arqueiro da Muralha</h1>
+    <p>Os invasores marcham contra a barricada. Você é o último arqueiro de pé.</p>
+    <ul class="regras">
+      <li><span class="n">1</span><span><b>Toque no campo</b> para atirar. Mire à frente de quem está correndo.</span></li>
+      <li><span class="n">2</span><span><b>Na cabeça</b> mata na hora. Braços e pernas podem ser arrancados.</span></li>
+      <li><span class="n">3</span><span>Escudeiros bloqueiam de frente, arqueiros atiram em você e brutamontes aguentam mais.</span></li>
+      <li><span class="n">4</span><span>Use a <b>tripla</b>, a <b>explosiva</b> e, a cada 8 abates, a <b>chuva de flechas</b>.</span></li>
+    </ul>
+    <button class="botao" id="btnComecar" type="button" disabled>Carregando…</button>
+    <div class="carregando" id="txtCarregando">Baixando o castelo…</div>
+    <div class="recorde" id="txtRecorde"></div>
+    <div class="creditos">Modelos 3D: Kenney (CC0) · Corpos com física de ragdoll</div>
+  </div>
+</div>
+
+<div class="tela" id="telaPausa" hidden>
+  <div class="cartao">
+    <h2>Pausado</h2>
+    <p>A batalha espera por você.</p>
+    <button class="botao" id="btnVoltar" type="button">Continuar</button>
+    <button class="botao sec" id="btnReiniciar" type="button">Recomeçar</button>
+  </div>
+</div>
+
+<div class="tela" id="telaFim" hidden>
+  <div class="cartao">
+    <h2 id="txtFimTitulo">A barricada caiu</h2>
+    <p id="txtFimSub">Os invasores passaram.</p>
+    <div class="placar">
+      <div><b id="fimPontos">0</b><span>pontos</span></div>
+      <div><b id="fimOnda">1</b><span>onda</span></div>
+      <div><b id="fimAbates">0</b><span>abates</span></div>
+    </div>
+    <button class="botao" id="btnDeNovo" type="button">Jogar de novo</button>
+    <div class="recorde" id="txtRecordeFim"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script>
+(function () {
+'use strict';
+// =====================================================================
+//  BASE: renderizador leve, utilidades, terreno sorteado e cenário pronto
+// =====================================================================
+const T = THREE;
+const $ = id => document.getElementById(id);
+const CELULAR = window.matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
+const DPR_MAX = CELULAR ? 1.5 : 2;
+const MOVIMENTO_REDUZIDO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const canvas = $('cena');
+const renderer = new T.WebGLRenderer({ canvas, antialias: !CELULAR, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX));
+renderer.outputEncoding = T.sRGBEncoding;
+renderer.shadowMap.enabled = false; // sombras de verdade custam caro no celular: usamos sombras-disco
+
+const cena = new T.Scene();
+const COR_NEVOA = new T.Color('#d6e6ee');
+cena.fog = new T.Fog(COR_NEVOA, 50, 125);
+const camera = new T.PerspectiveCamera(55, 1, 0.1, 220);
+
+cena.add(new T.HemisphereLight(0xfff3e0, 0x4a5a3c, 0.62));
+const sol = new T.DirectionalLight(0xfff1dc, 0.62);
+sol.position.set(-14, 30, -10);
+cena.add(sol);
+const luzExplosao = new T.PointLight(0xffa040, 0, 16, 2);
+cena.add(luzExplosao);
+
+// --- utilidades ---
+const TAU = Math.PI * 2;
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const escolha = arr => arr[Math.floor(Math.random() * arr.length)];
+const angDif = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const pos0 = x => Math.max(0, x);
+const ZERO3 = [0, 0, 0];
+
+let semente = Math.random() * 1000;
+const fract = x => x - Math.floor(x);
+const hash = (i, j, o) => fract(Math.sin(i * 127.1 + j * 311.7 + semente * 74.7 + o * 19.3) * 43758.5453);
+function ruido(x, z, o) {
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const a = hash(i, j, o), b = hash(i + 1, j, o), c = hash(i, j + 1, o), d = hash(i + 1, j + 1, o);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, z, n) {
+  let r = 0, a = 0.5, s = 0;
+  for (let o = 0; o < n; o++) { r += ruido(x, z, o) * a; s += a; a *= 0.5; x *= 2.03; z *= 2.03; }
+  return r / s;
+}
+
+// --- geometria fixa do castelo (escala dos modelos Kenney) ---
+const ESC = 3;                       // 1 unidade Kenney = 3 m
+const PASSARELA = 1.22 * ESC;        // altura onde o arqueiro pisa
+const MURO_Z = 1.5;                  // metade da espessura da muralha
+const BARR_Z = 8.8;                  // linha da barricada
+const BARR_MEIA = 7;                 // meia largura da barricada
+const PORTAO = new T.Vector3(0, 0, BARR_Z + 0.9); // onde os invasores batem
+const POS_JOGADOR = new T.Vector3(0, PASSARELA, 0.65);
+
+// Caixas sólidas (empurram as partículas para fora)
+const CAIXAS = [
+  { nome: 'muralha', x0: -16.5, x1: 16.5, y1: PASSARELA, z0: -MURO_Z, z1: MURO_Z, ativa: true },
+  { nome: 'barricada', x0: -BARR_MEIA, x1: BARR_MEIA, y1: 1.25, z0: BARR_Z - 0.3, z1: BARR_Z + 0.3, ativa: true }
+];
+
+// --- terreno do campo de batalha, sorteado a cada partida ---
+let caminhoFase = 0, ladeiraAmp = 7;
+function caminhoX(z) { return Math.sin(z * 0.065 + caminhoFase) * 5 * suave(14, 40, z); }
+function alturaCampo(x, z) {
+  if (z < 4) return 0;
+  const f = suave(13, 30, z);
+  let h = (fbm(x * 0.045 + 3.1, z * 0.045 + 7.7, 3) - 0.5) * ladeiraAmp * f;
+  const dc = Math.abs(x - caminhoX(z));
+  h *= 0.35 + 0.65 * suave(2.5, 8, dc);
+  h += (ruido(x * 0.5, z * 0.5, 4) - 0.5) * 0.22 * f;
+  h *= 1 - suave(56, 64, z) * 0.65;
+  return h;
+}
+// chão incluindo o topo das caixas (para a pose-alvo de quem está em cima da muralha)
+function chaoEm(x, z) {
+  let h = alturaCampo(x, z);
+  for (const c of CAIXAS) if (c.ativa && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1) h = Math.max(h, c.y1);
+  return h;
+}
+
+const TER_X = 100, TER_Z = 140, TER_Z0 = -30;
+const geoTerreno = new T.PlaneGeometry(TER_X, TER_Z, CELULAR ? 70 : 100, CELULAR ? 98 : 140);
+geoTerreno.rotateX(-Math.PI / 2);
+geoTerreno.translate(0, 0, TER_Z0 + TER_Z / 2);
+geoTerreno.setAttribute('color', new T.BufferAttribute(new Float32Array(geoTerreno.attributes.position.count * 3), 3));
+const terreno = new T.Mesh(geoTerreno, new T.MeshLambertMaterial({ vertexColors: true }));
+cena.add(terreno);
+const C_GRAMA = new T.Color('#5d9a3c'), C_GRAMA2 = new T.Color('#93a845'), C_TERRA = new T.Color('#a8865a'), C_PATIO = new T.Color('#8c7a5c');
+function gerarTerreno() {
+  semente = Math.random() * 1000;
+  caminhoFase = Math.random() * TAU;
+  ladeiraAmp = rnd(5, 9);
+  const p = geoTerreno.attributes.position, c = geoTerreno.attributes.color, cor = new T.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), y = alturaCampo(x, z);
+    p.setY(i, y);
+    cor.copy(C_GRAMA).lerp(C_GRAMA2, clamp(fbm(x * 0.08, z * 0.08, 2) * 1.6 - 0.4 + y * 0.05, 0, 1));
+    const dc = Math.abs(x - caminhoX(z));
+    if (z > 10) cor.lerp(C_TERRA, (1 - suave(1.2, 3.2, dc)) * 0.75);
+    if (z < 12) cor.lerp(C_PATIO, (1 - suave(4, 12, z)) * 0.55);
+    const k = 0.9 + ruido(x * 1.3, z * 1.3, 5) * 0.16;
+    c.setXYZ(i, cor.r * k, cor.g * k, cor.b * k);
+  }
+  p.needsUpdate = true; c.needsUpdate = true;
+  geoTerreno.computeVertexNormals();
+  geoTerreno.computeBoundingSphere();
+}
+
+// =====================================================================
+//  MODELOS PRONTOS (Kenney, CC0): carregados uma vez, juntados por material
+// =====================================================================
+const LISTA_MODELOS = {
+  wall: 'castelo/wall.glb', doorway: 'castelo/wall-doorway.glb', door: 'castelo/door.glb',
+  torreBase: 'castelo/tower-square-base.glb', torreMeio: 'castelo/tower-square-mid.glb', torreTeto: 'castelo/tower-square-roof.glb',
+  bandeiraLonga: 'castelo/flag-banner-long.glb', bandeira: 'castelo/flag.glb',
+  catapulta: 'castelo/siege-catapult.glb', balista: 'castelo/siege-ballista.glb', ariete: 'castelo/siege-ram.glb', torreCerco: 'castelo/siege-tower.glb',
+  pedrasG: 'castelo/rocks-large.glb', pedrasP: 'castelo/rocks-small.glb', arvoreC: 'castelo/tree-large.glb',
+  pinheiro: 'natureza/tree_pineDefaultA.glb', arvore: 'natureza/tree_default.glb', carvalho: 'natureza/tree_oak.glb', arvoreD: 'natureza/tree_detailed.glb',
+  arbusto: 'natureza/plant_bushLarge.glb', capim: 'natureza/grass_large.glb',
+  tenda: 'natureza/tent_detailedOpen.glb', tendaP: 'natureza/tent_smallClosed.glb', fogueira: 'natureza/campfire_logs.glb',
+  lenha: 'natureza/log_stack.glb', toco: 'natureza/stump_round.glb', cerca: 'natureza/fence_planksDouble.glb', porteira: 'natureza/fence_gate.glb'
+};
+const MODELOS = {};
+const matCastelo = new T.MeshLambertMaterial({ color: 0xffffff });
+const matsCor = new Map();
+function matDaCor(hex) {
+  if (!matsCor.has(hex)) matsCor.set(hex, new T.MeshLambertMaterial({ color: hex }));
+  return matsCor.get(hex);
+}
+
+// Todos os .glb vêm num único arquivo (um download só, melhor no celular)
+function base64ParaBuffer(b64) {
+  const bin = atob(b64), n = bin.length, u = new Uint8Array(n);
+  for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
+  return u.buffer;
+}
+function carregarModelos(progresso) {
+  const loader = new T.GLTFLoader();
+  const nomes = Object.keys(LISTA_MODELOS);
+  let feitos = 0;
+  return fetch('modelos/modelos.json').then(r => r.json()).catch(() => ({})).then(pacote => Promise.all(nomes.map(nome => new Promise(ok => {
+    const arq = LISTA_MODELOS[nome], dados = pacote[arq];
+    const falhou = () => { MODELOS[nome] = { partes: [], caixa: new T.Box3(new T.Vector3(), new T.Vector3()) }; progresso(++feitos / nomes.length); ok(); };
+    if (!dados) { falhou(); return; }
+    loader.parse(base64ParaBuffer(dados), 'modelos/' + arq.slice(0, arq.lastIndexOf('/') + 1), g => {
+      const raiz = g.scene;
+      raiz.updateMatrixWorld(true);
+      const partes = [];
+      const caixa = new T.Box3().setFromObject(raiz);
+      raiz.traverse(o => {
+        if (!o.isMesh) return;
+        let geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+        const m = o.material;
+        let chave, material;
+        if (m.map) {
+          if (!matCastelo.map) { matCastelo.map = m.map; matCastelo.needsUpdate = true; }
+          chave = 'castelo'; material = matCastelo;
+        } else {
+          const hex = m.color.getHex();
+          chave = 'c' + hex; material = matDaCor(hex);
+        }
+        const limpa = new T.BufferGeometry();
+        limpa.setAttribute('position', geo.attributes.position);
+        limpa.setAttribute('normal', geo.attributes.normal);
+        if (chave === 'castelo') limpa.setAttribute('uv', geo.attributes.uv);
+        if (geo.index) limpa.setIndex(geo.index);
+        partes.push({ geo: limpa.index ? limpa.toNonIndexed() : limpa, chave, material });
+      });
+      MODELOS[nome] = { partes, caixa };
+      progresso(++feitos / nomes.length);
+      ok();
+    }, falhou);
+  }))));
+}
+
+// Monta cenário estático: junta todas as cópias por material (poucas chamadas de desenho)
+const grupoCenario = new T.Group();
+cena.add(grupoCenario);
+let baldes = new Map();
+const _mtx = new T.Matrix4(), _q = new T.Quaternion(), _s = new T.Vector3(), _p = new T.Vector3(), _eixoY = new T.Vector3(0, 1, 0);
+function colocar(nome, x, z, opc) {
+  const m = MODELOS[nome];
+  if (!m || !m.partes.length) return;
+  const esc = (opc && opc.esc) || ESC;
+  const rot = (opc && opc.rot) || 0;
+  const y = (opc && opc.y !== undefined) ? opc.y : alturaCampo(x, z) - ((opc && opc.afunda) || 0);
+  const cx = (opc && opc.centro) ? -(m.caixa.min.x + m.caixa.max.x) / 2 : 0;
+  const cz = (opc && opc.centro) ? -(m.caixa.min.z + m.caixa.max.z) / 2 : 0;
+  _q.setFromAxisAngle(_eixoY, rot);
+  _s.set(esc, esc, esc);
+  const desloc = new T.Matrix4().makeTranslation(cx, -m.caixa.min.y, cz);
+  _mtx.compose(_p.set(x, y, z), _q, _s).multiply(desloc);
+  for (const parte of m.partes) {
+    if (!baldes.has(parte.chave)) baldes.set(parte.chave, { material: parte.material, geos: [] });
+    baldes.get(parte.chave).geos.push(parte.geo.clone().applyMatrix4(_mtx));
+  }
+}
+function fecharCenario() {
+  while (grupoCenario.children.length) {
+    const c = grupoCenario.children.pop();
+    c.geometry.dispose();
+  }
+  for (const [, b] of baldes) {
+    const geo = T.BufferGeometryUtils.mergeBufferGeometries(b.geos, false);
+    b.geos.forEach(g => g.dispose());
+    if (!geo) continue;
+    grupoCenario.add(new T.Mesh(geo, b.material));
+  }
+  baldes = new Map();
+}
+
+// Peças que se mexem (portão da barricada)
+let portaoMesh = null;
+function malhaDe(nome, esc) {
+  const m = MODELOS[nome];
+  const g = new T.Group();
+  if (!m) return g;
+  for (const parte of m.partes) {
+    const mesh = new T.Mesh(parte.geo, parte.material);
+    mesh.scale.setScalar(esc || ESC);
+    mesh.position.set(-(m.caixa.min.x + m.caixa.max.x) / 2 * (esc || ESC), -m.caixa.min.y * (esc || ESC), -(m.caixa.min.z + m.caixa.max.z) / 2 * (esc || ESC));
+    g.add(mesh);
+  }
+  return g;
+}
+
+function montarCenario() {
+  gerarTerreno();
+  // Muralha com porta no meio e torres nas pontas
+  for (let i = -4; i <= 4; i++) colocar(i === 0 ? 'doorway' : 'wall', i * ESC, 0, { y: 0, centro: true });
+  colocar('door', 0, 0.05, { y: 0, centro: true, rot: Math.PI / 2, esc: ESC * 1.0 });
+  for (const s of [-1, 1]) {
+    const x = s * 5 * ESC;
+    colocar('torreBase', x, 0, { y: 0, centro: true });
+    colocar('torreMeio', x, 0, { y: 1.01 * ESC, centro: true });
+    colocar('torreTeto', x, 0, { y: 2.02 * ESC, centro: true });
+    colocar('bandeiraLonga', s * 4.1 * ESC, MURO_Z + 0.05, { y: PASSARELA - 0.2, rot: Math.PI / 2, esc: 2.2 });
+    colocar('bandeira', s * 2.2 * ESC, -0.9, { y: PASSARELA, esc: 2.4, rot: Math.PI / 2 });
+  }
+  // Barricada de tábuas com porteira no meio
+  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) colocar('cerca', s * (2.6 + k * 2.9), BARR_Z, { centro: true, esc: 2.9, y: alturaCampo(s * 3, BARR_Z) - 0.05 });
+  colocar('lenha', -8.4, BARR_Z - 0.6, { esc: 2.6, rot: 0.3 });
+  colocar('lenha', 8.6, BARR_Z - 0.3, { esc: 2.4, rot: -0.4 });
+  colocar('pedrasG', -10.5, BARR_Z + 0.4, { esc: 2.4 });
+  colocar('pedrasG', 10.8, BARR_Z, { esc: 2.2, rot: 1.2 });
+  // Pátio entre a muralha e a barricada
+  colocar('toco', -4.5, 5.2, { esc: 2.6 });
+  colocar('lenha', 5.2, 4.6, { esc: 2.2, rot: 1.1 });
+  colocar('balista', -11, 5.5, { esc: 2.2, rot: -Math.PI / 2 - 0.2 });
+
+  // Acampamento inimigo ao fundo
+  const campoZ = rnd(68, 74);
+  for (let i = 0; i < 6; i++) colocar(i % 2 ? 'tenda' : 'tendaP', rnd(-20, 20), campoZ + rnd(-3, 8), { esc: rnd(3.4, 4.4), rot: Math.PI + rnd(-0.5, 0.5) });
+  for (let i = 0; i < 3; i++) colocar('fogueira', rnd(-14, 14), campoZ - rnd(2, 5), { esc: 3 });
+  colocar('catapulta', rnd(-16, -8), campoZ - 4, { esc: 2.6, rot: Math.PI / 2 + rnd(-0.3, 0.3) });
+  colocar('catapulta', rnd(8, 16), campoZ - 3, { esc: 2.6, rot: Math.PI / 2 + rnd(-0.3, 0.3) });
+  colocar('torreCerco', rnd(-4, 4), campoZ + 6, { esc: 2.8, rot: Math.PI / 2 });
+  colocar('ariete', rnd(18, 24), campoZ - 1, { esc: 2.6, rot: Math.PI / 2 });
+  colocar('bandeiraLonga', -6, campoZ - 1, { esc: 2.6, rot: Math.PI / 2 });
+  colocar('bandeiraLonga', 6, campoZ - 1, { esc: 2.6, rot: Math.PI / 2 });
+
+  // Natureza espalhada (evita o caminho e o pátio)
+  const longeDoCaminho = (x, z, d) => Math.abs(x - caminhoX(z)) > d;
+  const arvores = ['pinheiro', 'arvore', 'carvalho', 'arvoreD', 'arvoreC', 'pinheiro'];
+  let n = 0, guarda = 0;
+  while (n < (CELULAR ? 34 : 48) && guarda++ < 600) {
+    const z = rnd(12, 98), lado = Math.random() < 0.5 ? -1 : 1;
+    const x = lado * rnd(z < 30 ? 13 : 9, 48);
+    if (!longeDoCaminho(x, z, 6)) continue;
+    colocar(escolha(arvores), x, z, { esc: rnd(3.2, 4.8), rot: rnd(0, TAU), afunda: 0.1 });
+    n++;
+  }
+  for (let i = 0; i < 16; i++) {
+    const z = rnd(14, 62), x = rnd(-26, 26);
+    if (!longeDoCaminho(x, z, 4) || Math.abs(x) < 3) continue;
+    colocar(escolha(['pedrasP', 'pedrasG', 'pedrasG']), x, z, { esc: rnd(2.2, 3.4), rot: rnd(0, TAU), afunda: 0.15 });
+  }
+  for (let i = 0; i < (CELULAR ? 40 : 70); i++) {
+    const z = rnd(11, 66), x = rnd(-30, 30);
+    if (!longeDoCaminho(x, z, 2)) continue;
+    colocar(Math.random() < 0.6 ? 'capim' : 'arbusto', x, z, { esc: rnd(2.6, 4), rot: rnd(0, TAU), afunda: 0.05 });
+  }
+  fecharCenario();
+
+  // Porteira separada (balança quando apanha)
+  if (portaoMesh) cena.remove(portaoMesh);
+  portaoMesh = malhaDe('porteira', 2.9);
+  portaoMesh.position.set(0, alturaCampo(0, BARR_Z) - 0.05, BARR_Z);
+  cena.add(portaoMesh);
+}
+
+// =====================================================================
+//  CORPOS: esqueleto, malha única por personagem (1 chamada de desenho),
+//  física de ragdoll (Verlet) com músculos e desmembramento
+// =====================================================================
+const OSSOS_DEF = [
+  ['Hips', null, 0, 0.93, 0], ['Spine', 'Hips', 0, 1.05, 0], ['Chest', 'Spine', 0, 1.22, 0],
+  ['Neck', 'Chest', 0, 1.46, 0], ['Head', 'Neck', 0, 1.56, 0]
+];
+for (const [L, s] of [['Left', 1], ['Right', -1]]) {
+  OSSOS_DEF.push(
+    [L + 'Shoulder', 'Chest', 0.05 * s, 1.40, 0], [L + 'Arm', L + 'Shoulder', 0.19 * s, 1.40, 0],
+    [L + 'ForeArm', L + 'Arm', 0.225 * s, 1.12, -0.01], [L + 'Hand', L + 'ForeArm', 0.24 * s, 0.875, 0.02],
+    [L + 'UpLeg', 'Hips', 0.095 * s, 0.90, 0], [L + 'Leg', L + 'UpLeg', 0.09 * s, 0.50, 0.005], [L + 'Foot', L + 'Leg', 0.085 * s, 0.085, -0.01]
+  );
+}
+const NOMES = OSSOS_DEF.map(d => d[0]);
+const IDX_OSSO = {}; NOMES.forEach((n, i) => { IDX_OSSO[n] = i; });
+const QUADRIL_Y = 0.93;
+const CORTAVEIS = new Set(['Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot']);
+const OSSOS_TRONCO = new Set(['Hips', 'Spine', 'Chest', 'Neck', 'LeftShoulder', 'RightShoulder']);
+
+// nome, osso, deslocamento local, raio, faz parte do tronco rígido, força do músculo
+const PONTOS_DEF = [
+  ['pelvis', 'Hips', [0, 0, 0], 0.11, 1, 1], ['spine', 'Spine', [0, 0, 0], 0.11, 1, 1], ['chest', 'Chest', [0, 0, 0], 0.11, 1, 1],
+  ['neck', 'Neck', [0, 0, 0], 0.05, 1, 1], ['frente', 'Chest', [0, -0.05, 0.12], 0.03, 1, 1],
+  ['hipL', 'LeftUpLeg', [0, 0, 0], 0.07, 1, 1], ['hipR', 'RightUpLeg', [0, 0, 0], 0.07, 1, 1],
+  ['shoulderL', 'LeftArm', [0, 0, 0], 0.06, 1, 1], ['shoulderR', 'RightArm', [0, 0, 0], 0.06, 1, 1],
+  ['head', 'Head', [0, 0.095, 0.005], 0.12, 0, 0.7],
+  ['kneeL', 'LeftLeg', [0, 0, 0], 0.05, 0, 0.85], ['kneeR', 'RightLeg', [0, 0, 0], 0.05, 0, 0.85],
+  ['ankleL', 'LeftFoot', [0, 0, 0], 0.04, 0, 0.9], ['ankleR', 'RightFoot', [0, 0, 0], 0.04, 0, 0.9],
+  ['toeL', 'LeftFoot', [0, -0.055, 0.17], 0.03, 0, 0.7], ['toeR', 'RightFoot', [0, -0.055, 0.17], 0.03, 0, 0.7],
+  ['elbowL', 'LeftForeArm', [0, 0, 0], 0.04, 0, 0.55], ['elbowR', 'RightForeArm', [0, 0, 0], 0.04, 0, 0.55],
+  ['wristL', 'LeftHand', [0, 0, 0], 0.03, 0, 0.45], ['wristR', 'RightHand', [0, 0, 0], 0.03, 0, 0.45],
+  ['tipL', 'LeftHand', [0.01, -0.125, 0.005], 0.025, 0, 0.35], ['tipR', 'RightHand', [-0.01, -0.125, 0.005], 0.025, 0, 0.35]
+];
+const NP = PONTOS_DEF.length;
+const P = {}; PONTOS_DEF.forEach((d, i) => { P[d[0]] = i; });
+const MEMBROS = ['elbowL', 'elbowR', 'wristL', 'wristR', 'tipL', 'tipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'toeL', 'toeR'].map(n => P[n]);
+
+// Cadeias: osso, pai do quadro, ponto inicial, ponto final, raio da cápsula
+const CADEIAS_DEF = [];
+for (const [L, s] of [['Left', 'L'], ['Right', 'R']]) {
+  CADEIAS_DEF.push([L + 'Arm', 'T', P['shoulder' + s], P['elbow' + s], 0.065]);
+  CADEIAS_DEF.push([L + 'ForeArm', L + 'Arm', P['elbow' + s], P['wrist' + s], 0.05]);
+  CADEIAS_DEF.push([L + 'Hand', L + 'ForeArm', P['wrist' + s], P['tip' + s], 0.045]);
+  CADEIAS_DEF.push([L + 'UpLeg', 'T', P['hip' + s], P['knee' + s], 0.09]);
+  CADEIAS_DEF.push([L + 'Leg', L + 'UpLeg', P['knee' + s], P['ankle' + s], 0.065]);
+  CADEIAS_DEF.push([L + 'Foot', L + 'Leg', P['ankle' + s], P['toe' + s], 0.055]);
+}
+CADEIAS_DEF.push(['Head', 'T', P.neck, P.head, 0.14]);
+
+// ---------- Visual de cada tipo de personagem ----------
+const TIPOS_BONECO = {
+  soldado:   { time: 'inimigo', vida: 3, k: 1.0, moleza: 0.5, vel: 3.0, corpo: '#a8473a', capacete: '#5b6068', espada: 1, dano: 4, cadencia: 1.0, pontos: 100 },
+  escudeiro: { time: 'inimigo', vida: 3, k: 1.02, moleza: 0.45, vel: 1.5, corpo: '#8e3b33', capacete: '#4b5057', espada: 1, escudo: 1, dano: 4, cadencia: 1.1, pontos: 150 },
+  arqueiro:  { time: 'inimigo', vida: 2, k: 0.97, moleza: 0.5, vel: 2.6, corpo: '#7a5a36', capuz: '#55402a', arco: 1, dano: 1, cadencia: 3.6, pontos: 150 },
+  bruto:     { time: 'inimigo', vida: 8, k: 1.32, moleza: 0.38, vel: 1.35, corpo: '#64281f', capacete: '#3c4046', chifres: 1, machado: 1, dano: 11, cadencia: 1.5, pontos: 300 },
+  aliado:    { time: 'aliado', vida: 6, k: 1.0, moleza: 0.42, vel: 3.2, corpo: '#3b66b5', capacete: '#cdd2da', espada: 1, dano: 1, cadencia: 0.95 },
+  jogador:   { time: 'jogador', vida: 5, k: 1.0, moleza: 0.25, vel: 0, corpo: '#3d7a59', capuz: '#2e5c44', arco: 1, aljava: 1 }
+};
+const COR_PELE = '#e1bf9c', COR_BOTA = '#4a3526', COR_METAL = '#cfd4dc', COR_MADEIRA = '#7a5230', COR_CORDA = '#efe6d2';
+
+const MAT_BONECO = new T.MeshLambertMaterial({ vertexColors: true, skinning: true });
+const _cor = new T.Color();
+function pintar(geo, hex, osso) {
+  geo.deleteAttribute('uv');
+  const n = geo.attributes.position.count;
+  _cor.set(hex);
+  const cor = new Float32Array(n * 3), si = new Float32Array(n * 4), sw = new Float32Array(n * 4);
+  const idx = IDX_OSSO[osso];
+  for (let i = 0; i < n; i++) { cor[i * 3] = _cor.r; cor[i * 3 + 1] = _cor.g; cor[i * 3 + 2] = _cor.b; si[i * 4] = idx; sw[i * 4] = 1; }
+  geo.setAttribute('color', new T.BufferAttribute(cor, 3));
+  geo.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+  return geo;
+}
+
+const MODELOS_BONECO = {};
+function modeloDe(tipo) {
+  if (MODELOS_BONECO[tipo]) return MODELOS_BONECO[tipo];
+  const D = TIPOS_BONECO[tipo], k = D.k;
+  const R = {}; OSSOS_DEF.forEach(d => { R[d[0]] = new T.Vector3(d[2], d[3], d[4]); });
+  const pecas = [];
+  const add = (geo, osso, cor) => pecas.push(pintar(geo, cor, osso));
+  const v = (x, y, z) => new T.Vector3(x, y, z || 0);
+  const esfera = (p, r, osso, cor, esc) => {
+    const g = new T.SphereGeometry(r, 10, 7);
+    if (esc) g.scale(esc[0], esc[1], esc[2]);
+    g.translate(p.x, p.y, p.z); add(g, osso, cor);
+  };
+  const segmento = (a, b, ra, rb, osso, cor) => {
+    const dir = new T.Vector3().subVectors(b, a), len = dir.length();
+    const g = new T.CylinderGeometry(rb, ra, len, 8, 1, true);
+    const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
+    g.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q));
+    const m = new T.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    g.translate(m.x, m.y, m.z); add(g, osso, cor);
+    esfera(a, ra, osso, cor); esfera(b, rb, osso, cor);
+  };
+  const tronco = (pts, osso, cor, kk) => {
+    const g = new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r * (kk || 1), y)), 12);
+    g.scale(1, 1, 0.62); add(g, osso, cor);
+  };
+  // acessório definido nas coordenadas locais do osso (o osso não tem rotação no repouso)
+  const local = (g, osso, cor) => { g.translate(R[osso].x, R[osso].y, R[osso].z); add(g, osso, cor); };
+
+  const C = D.corpo;
+  tronco([[0, 0.86], [0.12, 0.87], [0.155, 0.92], [0.16, 0.99], [0.14, 1.07], [0.128, 1.10], [0, 1.10]], 'Hips', C);
+  tronco([[0, 1.04], [0.152, 1.04], [0.14, 1.07], [0.128, 1.12], [0.142, 1.21], [0.146, 1.23], [0, 1.23]], 'Spine', C, 0.985);
+  tronco([[0, 1.19], [0.138, 1.19], [0.142, 1.21], [0.165, 1.31], [0.172, 1.38], [0.15, 1.44], [0.09, 1.475], [0.05, 1.485], [0, 1.49]], 'Chest', C);
+  segmento(v(0, 1.46), v(0, 1.56), 0.048, 0.044, 'Neck', COR_PELE);
+  esfera(v(0, 1.655, 0.005), 0.105, 'Head', COR_PELE, [0.92, 1.18, 1.02]);
+  esfera(v(0, 1.585, 0.045), 0.06, 'Head', COR_PELE, [1.1, 0.8, 0.9]);
+  for (const [L, s] of [['Left', 1], ['Right', -1]]) {
+    esfera(v(0.17 * s, 1.41), 0.062, L + 'Arm', C, [1.15, 0.9, 1]);
+    segmento(R[L + 'Arm'], R[L + 'ForeArm'], 0.048, 0.038, L + 'Arm', C);
+    segmento(R[L + 'ForeArm'], R[L + 'Hand'], 0.037, 0.028, L + 'ForeArm', C);
+    esfera(v(0.245 * s, 0.81, 0.025), 0.04, L + 'Hand', COR_PELE, [0.65, 1.55, 1.05]);
+    segmento(R[L + 'UpLeg'], R[L + 'Leg'], 0.075, 0.05, L + 'UpLeg', C);
+    segmento(R[L + 'Leg'], R[L + 'Foot'], 0.048, 0.034, L + 'Leg', COR_BOTA);
+    esfera(v(0.085 * s, 0.04, 0.05), 0.046, L + 'Foot', COR_BOTA, [0.85, 0.75, 2.4]);
+  }
+  // capacete / capuz
+  if (D.capacete) {
+    const g = new T.SphereGeometry(0.122, 12, 6, 0, TAU, 0, Math.PI * 0.55);
+    g.scale(0.95, 1.12, 1.05); g.translate(0, 0.11, 0.005); local(g, 'Head', D.capacete);
+    const borda = new T.CylinderGeometry(0.126, 0.126, 0.028, 12, 1, true); borda.translate(0, 0.105, 0.005); local(borda, 'Head', D.capacete);
+    if (D.chifres) for (const s of [-1, 1]) {
+      const c = new T.ConeGeometry(0.03, 0.16, 6); c.rotateZ(-s * 0.9); c.translate(0.13 * s, 0.17, 0); local(c, 'Head', '#efe6d2');
+    }
+  }
+  if (D.capuz) {
+    const g = new T.SphereGeometry(0.13, 12, 7, 0, TAU, 0, Math.PI * 0.62);
+    g.scale(1, 1.15, 1.1); g.translate(0, 0.1, -0.012); local(g, 'Head', D.capuz);
+  }
+  // espada na mão direita (lâmina apontando para a frente da mão)
+  if (D.espada) {
+    const lam = new T.BoxGeometry(0.05, 0.012, 0.78); lam.translate(0, -0.07, 0.5); local(lam, 'RightHand', COR_METAL);
+    const guarda = new T.BoxGeometry(0.2, 0.035, 0.04); guarda.translate(0, -0.07, 0.1); local(guarda, 'RightHand', '#8a6a2a');
+    const pomo = new T.SphereGeometry(0.03, 6, 4); pomo.translate(0, -0.07, -0.05); local(pomo, 'RightHand', '#8a6a2a');
+  }
+  if (D.machado) {
+    const cabo = new T.CylinderGeometry(0.022, 0.022, 1.0, 6); cabo.rotateX(Math.PI / 2); cabo.translate(0, -0.07, 0.42); local(cabo, 'RightHand', COR_MADEIRA);
+    const lamina = new T.BoxGeometry(0.03, 0.26, 0.22); lamina.translate(0, -0.2, 0.82); local(lamina, 'RightHand', COR_METAL);
+  }
+  // escudo redondo no antebraço esquerdo, de frente
+  if (D.escudo) {
+    // escudo redondo de empunhadura central: a face aponta para onde o punho aponta
+    const e = new T.CylinderGeometry(0.31, 0.31, 0.04, 14); e.translate(0.005, -0.1, 0.005); local(e, 'LeftHand', COR_MADEIRA);
+    const aro = new T.TorusGeometry(0.31, 0.018, 4, 16); aro.rotateX(Math.PI / 2); aro.translate(0.005, -0.1, 0.005); local(aro, 'LeftHand', COR_METAL);
+    const bossa = new T.SphereGeometry(0.06, 8, 5); bossa.scale(1, 0.6, 1); bossa.translate(0.005, -0.125, 0.005); local(bossa, 'LeftHand', COR_METAL);
+  }
+  // arco na mão esquerda: eixo comprido no z local (fica em pé quando o braço aponta)
+  if (D.arco) {
+    const curva = new T.QuadraticBezierCurve3(new T.Vector3(0, -0.02, 0.62), new T.Vector3(0, -0.22, 0), new T.Vector3(0, -0.02, -0.62));
+    local(new T.TubeGeometry(curva, 12, 0.017, 5, false), 'LeftHand', '#6b4426');
+    const corda = new T.CylinderGeometry(0.004, 0.004, 1.24, 3); corda.rotateX(Math.PI / 2); corda.translate(0, -0.02, 0); local(corda, 'LeftHand', COR_CORDA);
+  }
+  if (D.aljava) {
+    const a = new T.CylinderGeometry(0.06, 0.05, 0.46, 8); a.rotateZ(0.35); a.translate(-0.08, 0.06, -0.15); local(a, 'Chest', COR_MADEIRA);
+    for (let i = 0; i < 3; i++) { const f = new T.ConeGeometry(0.025, 0.08, 4); f.translate(-0.17 + i * 0.03, 0.33, -0.15); local(f, 'Chest', '#f4efe2'); }
+  }
+  const geo = T.BufferGeometryUtils.mergeBufferGeometries(pecas, false);
+  pecas.forEach(g => g.dispose());
+  geo.scale(k, k, k);
+
+  const repouso = {}; for (const n of NOMES) repouso[n] = R[n].clone().multiplyScalar(k);
+  const inversas = NOMES.map(n => new T.Matrix4().makeTranslation(-repouso[n].x, -repouso[n].y, -repouso[n].z));
+  const pontosRepouso = PONTOS_DEF.map(([, osso, off]) => new T.Vector3(off[0], off[1], off[2]).multiplyScalar(k).add(repouso[osso]));
+  const Rd = (a, b) => pontosRepouso[P[a]].distanceTo(pontosRepouso[P[b]]);
+  const hastes = [];
+  const haste = (a, b) => { const d = Rd(a, b); hastes.push([P[a], P[b], d, d, 1]); };
+  const faixa = (a, b, min, max, kk) => hastes.push([P[a], P[b], min, max, kk || 0.5]);
+  const rig = PONTOS_DEF.filter(p => p[4]).map(p => p[0]);
+  for (let i = 0; i < rig.length; i++) for (let j = i + 1; j < rig.length; j++) haste(rig[i], rig[j]);
+  haste('neck', 'head');
+  for (const s of ['L', 'R']) {
+    haste('shoulder' + s, 'elbow' + s); haste('elbow' + s, 'wrist' + s); haste('wrist' + s, 'tip' + s);
+    haste('hip' + s, 'knee' + s); haste('knee' + s, 'ankle' + s); haste('ankle' + s, 'toe' + s);
+    faixa('head', 'shoulder' + s, Rd('head', 'shoulder' + s) * 0.8, Rd('head', 'shoulder' + s) * 1.15);
+    faixa('shoulder' + s, 'wrist' + s, 0.12 * k, 9);
+    faixa('elbow' + s, 'tip' + s, Rd('elbow' + s, 'tip' + s) * 0.88, Rd('elbow' + s, 'tip' + s) * 1.01);
+    faixa('hip' + s, 'ankle' + s, 0.30 * k, 9);
+    faixa('knee' + s, 'toe' + s, Rd('knee' + s, 'toe' + s) * 0.86, Rd('knee' + s, 'toe' + s) * 1.03);
+    faixa('knee' + s, 'chest', 0.40 * k, 9);
+  }
+  faixa('head', 'frente', Rd('head', 'frente') * 0.75, Rd('head', 'frente') * 1.2);
+  faixa('kneeL', 'kneeR', 0.09 * k, 9); faixa('ankleL', 'ankleR', 0.08 * k, 9);
+  const dirRepouso = {};
+  CADEIAS_DEF.forEach(([b, , a, c]) => { dirRepouso[b] = new T.Vector3().subVectors(pontosRepouso[c], pontosRepouso[a]).normalize(); });
+  const M = {
+    geo, k, repouso, inversas, pontosRepouso, hastes, dirRepouso,
+    cadeias: CADEIAS_DEF.map(c => [c[0], c[1], c[2], c[3], c[4] * k]),
+    raios: PONTOS_DEF.map(p => p[3] * k), pesos: PONTOS_DEF.map(p => p[5])
+  };
+  MODELOS_BONECO[tipo] = M;
+  return M;
+}
+
+// ---------- Poses: funções do tempo que viram alvo para os músculos ----------
+function perna(baixa, k) {
+  const L1 = 0.40 * k, L2 = 0.415 * k, D0 = L1 + L2;
+  const d = Math.min(D0 - 1e-4, Math.max(0.3 * k, D0 - baixa * k));
+  const a = Math.acos((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d));
+  const b = Math.acos((L2 * L2 + d * d - L1 * L1) / (2 * L2 * d));
+  return [-a, a + b, -b];
+}
+function chaves(lista, t) {
+  let i = 0;
+  while (i < lista.length - 2 && t > lista[i + 1].t) i++;
+  const a = lista[i], b = lista[i + 1];
+  const kk = suave(a.t, b.t, t), r = {};
+  for (const c in a) r[c] = mix(a[c], b[c] !== undefined ? b[c] : a[c], kk);
+  return r;
+}
+function misturar(a, b, t, lista) {
+  if (t <= 0) return a;
+  const r = Object.assign({}, a);
+  for (const n of (lista || NOMES.concat('_quadril'))) {
+    const x = a[n] || ZERO3, y = b[n] || ZERO3;
+    r[n] = t >= 1 ? y : [mix(x[0], y[0], t), mix(x[1], y[1], t), mix(x[2], y[2], t)];
+  }
+  return r;
+}
+const POSE = {
+  parado: t => ({
+    Chest: [0.02 * Math.sin(t * 1.6), 0, 0], Head: [0.02 * Math.sin(t * 0.8 + 1), 0.06 * Math.sin(t * 0.5), 0],
+    LeftArm: [0, 0, 0.06], RightArm: [-0.2, 0, -0.06], LeftForeArm: [-0.15, 0, 0], RightForeArm: [-0.5, 0, 0]
+  }),
+  andar: t => {
+    const p = {}, f = TAU * t, s = Math.sin(f), c = Math.cos(f), coxa = 0.42;
+    p.LeftUpLeg = [-coxa * s, 0, 0]; p.RightUpLeg = [coxa * s, 0, 0];
+    p.LeftLeg = [0.08 + 0.65 * pos0(c), 0, 0]; p.RightLeg = [0.08 + 0.65 * pos0(-c), 0, 0];
+    p.LeftFoot = [0.15 * pos0(c) - 0.1 * pos0(-s), 0, 0]; p.RightFoot = [0.15 * pos0(-c) - 0.1 * pos0(s), 0, 0];
+    p.LeftArm = [0.38 * s, 0, 0.07]; p.RightArm = [-0.38 * s - 0.15, 0, -0.07];
+    p.LeftForeArm = [-0.3 - 0.15 * pos0(-s), 0, 0]; p.RightForeArm = [-0.45 - 0.15 * pos0(s), 0, 0];
+    p.Hips = [0, -0.1 * s, 0]; p.Chest = [0, 0.18 * s, 0]; p.Spine = [0.04, 0, 0]; p.Head = [0, -0.08 * s, 0];
+    p._quadril = [0, -0.815 * (1 - Math.cos(coxa * s)) + 0.01 * Math.cos(2 * f), 0];
+    return p;
+  },
+  correr: t => {
+    const p = {}, f = TAU * t, s = Math.sin(f), c = Math.cos(f);
+    p.LeftUpLeg = [-0.75 * s - 0.2, 0, 0]; p.RightUpLeg = [0.75 * s - 0.2, 0, 0];
+    p.LeftLeg = [0.3 + 1.3 * pos0(c), 0, 0]; p.RightLeg = [0.3 + 1.3 * pos0(-c), 0, 0];
+    p.LeftFoot = [0.35 * pos0(c), 0, 0]; p.RightFoot = [0.35 * pos0(-c), 0, 0];
+    p.LeftArm = [0.75 * s, 0, 0.12]; p.RightArm = [-0.75 * s, 0, -0.12];
+    p.LeftForeArm = [-1.4, 0, 0]; p.RightForeArm = [-1.4, 0, 0];
+    p.Hips = [0, -0.14 * s, 0]; p.Chest = [0, 0.22 * s, 0]; p.Spine = [0.18, 0, 0]; p.Head = [-0.12, -0.08 * s, 0];
+    p._quadril = [0, -0.07 + 0.05 * Math.abs(s), 0];
+    return p;
+  }
+};
+const BRACO_D = ['RightArm', 'RightForeArm', 'RightHand', 'Chest', 'Spine'];
+function poseAtaque(f) {
+  const k = chaves([
+    { t: 0, ax: -0.6, az: -0.1, fx: -0.6, cy: 0, sx: 0 },
+    { t: 0.38, ax: -2.9, az: -0.35, fx: -1.3, cy: -0.35, sx: -0.12 },
+    { t: 0.52, ax: -0.45, az: 0.3, fx: -0.15, cy: 0.38, sx: 0.28 },
+    { t: 0.72, ax: -0.4, az: 0.1, fx: -0.4, cy: 0.2, sx: 0.15 },
+    { t: 1, ax: -0.6, az: -0.1, fx: -0.6, cy: 0, sx: 0 }
+  ], f);
+  return { RightArm: [k.ax, 0, k.az], RightForeArm: [k.fx, 0, 0], Chest: [0, k.cy, 0], Spine: [k.sx, 0, 0] };
+}
+const BRACO_E = ['LeftArm', 'LeftForeArm', 'LeftHand'];
+const POSE_ESCUDO = { LeftArm: [-0.4, 0, -0.22], LeftForeArm: [-1.2, 0, 0], LeftHand: [0, 0, 0] };
+const BRACOS_ARCO = ['LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'Chest', 'Head'];
+function poseMirar(incl, puxada) {
+  const ang = -(Math.PI / 2) - incl;
+  return {
+    LeftArm: [ang, 0, -0.12], LeftForeArm: [0, 0, 0], LeftHand: [0, 0, 0],
+    RightArm: [ang + 0.05, 0, 0.42], RightForeArm: [-(0.35 + 1.75 * puxada), 0, 0], RightHand: [0, 0, 0],
+    Chest: [0, -0.22, 0], Head: [incl * 0.4, 0.15, 0]
+  };
+}
+
+// ---------- Física compartilhada ----------
+const G = -9.8, PASSO = 1 / 90, ITER = 6, VMAX = 16;
+const _d = new T.Vector3(), _f = new T.Vector3(), _seg = new T.Vector3(), _v = new T.Vector3(), _vg = new T.Vector3();
+function resolverHastes(pts, hastes) {
+  for (let n = 0; n < hastes.length; n++) {
+    const h = hastes[n], pa = pts[h[0]], pb = pts[h[1]];
+    _d.subVectors(pb, pa);
+    const dist = _d.length() || 1e-6;
+    const alvo = dist < h[2] ? h[2] : (dist > h[3] ? h[3] : dist);
+    if (alvo === dist) continue;
+    const corr = ((dist - alvo) / dist) * h[4] * 0.5;
+    pa.addScaledVector(_d, corr);
+    pb.addScaledVector(_d, -corr);
+  }
+}
+// Empurra para fora das caixas (muralha, barricada); devolve 1 se ficou em cima de uma
+function colidirCaixas(p, r) {
+  let topo = 0;
+  for (let i = 0; i < CAIXAS.length; i++) {
+    const c = CAIXAS[i];
+    if (!c.ativa) continue;
+    if (p.x < c.x0 - r || p.x > c.x1 + r || p.z < c.z0 - r || p.z > c.z1 + r || p.y > c.y1 + r) continue;
+    const dx0 = p.x - (c.x0 - r), dx1 = (c.x1 + r) - p.x, dz0 = p.z - (c.z0 - r), dz1 = (c.z1 + r) - p.z, dy = (c.y1 + r) - p.y;
+    const m = Math.min(dx0, dx1, dz0, dz1, dy);
+    if (m === dy) { p.y += dy; topo = 1; }
+    else if (m === dz1) p.z += dz1;
+    else if (m === dz0) p.z -= dz0;
+    else if (m === dx1) p.x += dx1;
+    else p.x -= dx0;
+  }
+  return topo;
+}
+function forcaMusculo(moleza) { return (0.002 + 0.05 * Math.pow(1 - moleza, 2)) * (PASSO * 120); }
+
+// Integra um conjunto de partículas (com ou sem músculos)
+function integrar(c, kb, kd, escalaVel) {
+  const pts = c.pts, ant = c.ant, raios = c.raios, hPt = c.hPt, fora = c.fora, topo = c.topo;
+  const n = pts.length, lim = VMAX * PASSO, lim2 = lim * lim;
+  for (let i = 0; i < n; i++) {
+    if (fora && fora[i]) continue;
+    const p = pts[i], q = ant[i];
+    hPt[i] = alturaCampo(p.x, p.z);
+    _d.subVectors(p, q).multiplyScalar(0.996);
+    const noChao = p.y <= hPt[i] + raios[i] + 0.004 || topo[i];
+    const v2 = _d.lengthSq();
+    if (noChao && v2 < (0.3 * PASSO) ** 2) _d.set(0, 0, 0);
+    else if (v2 < (0.35 * PASSO) ** 2) _d.multiplyScalar(0.85);
+    if (v2 > lim2) _d.multiplyScalar(lim / Math.sqrt(v2));
+    q.copy(p);
+    p.add(_d);
+    p.y += G * PASSO * PASSO;
+    if (noChao) { p.x = q.x + (p.x - q.x) * 0.9; p.z = q.z + (p.z - q.z) * 0.9; }
+    if (kb > 0) {
+      const w = c.pesos[i];
+      p.lerp(c.alvos[i], kb * w);
+      _v.subVectors(p, q);
+      _vg.subVectors(c.alvos[i], c.alvosAnt[i]).multiplyScalar(escalaVel);
+      _v.lerp(_vg, kd * w);
+      q.subVectors(p, _v);
+    }
+  }
+}
+function chaoECaixas(c) {
+  const pts = c.pts, raios = c.raios, hPt = c.hPt, fora = c.fora, topo = c.topo;
+  for (let i = 0; i < pts.length; i++) {
+    if (fora && fora[i]) continue;
+    const p = pts[i], r = raios[i];
+    if (p.y < hPt[i] + r) p.y = hPt[i] + r;
+    topo[i] = colidirCaixas(p, r);
+  }
+}
+function energia(c) {
+  let m = 0;
+  for (let i = 0; i < c.pts.length; i++) { if (c.fora && c.fora[i]) continue; const e = c.pts[i].distanceToSquared(c.ant[i]); if (e > m) m = e; }
+  return Math.sqrt(m) / PASSO;
+}
+
+// ---------- Pedaço arrancado ----------
+const PEDACOS = [];
+class Pedaco {
+  constructor(dono, nomeRaiz, ossosFrag, a, fragIdx, cadFrag) {
+    this.dono = dono;
+    this.osso = dono.ossos[nomeRaiz];
+    this.pts = [dono.pts[a].clone()]; this.ant = [dono.ant[a].clone()]; this.raios = [dono.raios[a]];
+    const mapa = {};
+    fragIdx.forEach(i => { mapa[i] = this.pts.length; this.pts.push(dono.pts[i]); this.ant.push(dono.ant[i]); this.raios.push(dono.raios[i]); });
+    this.hPt = new Float32Array(this.pts.length); this.topo = new Uint8Array(this.pts.length);
+    this.hastes = [];
+    for (const h of dono.hastes) if (mapa[h[0]] !== undefined && mapa[h[1]] !== undefined) this.hastes.push([mapa[h[0]], mapa[h[1]], h[2], h[3], h[4]]);
+    const raizCad = cadFrag.find(c => c[0] === nomeRaiz);
+    const dRaiz = dono.M.pontosRepouso[a].distanceTo(dono.M.pontosRepouso[raizCad[3]]);
+    this.hastes.push([0, mapa[raizCad[3]], dRaiz, dRaiz, 1]);
+    const porNome = {};
+    this.cadeias = cadFrag.map(c => {
+      const o = {
+        nome: c[0], osso: dono.ossos[c[0]], pai: c[0] === nomeRaiz ? null : c[1],
+        a: c[0] === nomeRaiz ? 0 : mapa[c[2]], c: mapa[c[3]], raio: c[4],
+        W: new T.Quaternion(), dir: new T.Vector3()
+      };
+      o.osso.getWorldQuaternion(o.W);
+      o.dir.subVectors(this.pts[o.c], this.pts[o.a]).normalize();
+      porNome[c[0]] = o;
+      return o;
+    });
+    this.porNome = porNome;
+    this.dorme = false; this.tCalmo = 0; this.idade = 0;
+    PEDACOS.push(this);
+  }
+  fisica() {
+    integrar(this, 0, 0, 0);
+    for (let it = 0; it < 4; it++) { resolverHastes(this.pts, this.hastes); chaoECaixas(this); }
+  }
+  aplicarOssos() {
+    const inv = new T.Quaternion();
+    for (const o of this.cadeias) {
+      _c.subVectors(this.pts[o.c], this.pts[o.a]).normalize();
+      if (_c.dot(o.dir) > -0.99) { _dq.setFromUnitVectors(o.dir, _c); o.W.premultiply(_dq); o.dir.copy(_c); }
+      if (!o.pai) { o.osso.position.copy(this.pts[0]); o.osso.quaternion.copy(o.W); }
+      else { inv.copy(this.porNome[o.pai].W).invert(); o.osso.quaternion.multiplyQuaternions(inv, o.W); }
+    }
+    this.osso.updateMatrixWorld(true);
+  }
+  centro() { return this.pts[Math.min(1, this.pts.length - 1)]; }
+  esconder() {
+    this.osso.scale.setScalar(0.0001);
+    this.osso.updateMatrixWorld(true);
+    const i = PEDACOS.indexOf(this); if (i >= 0) PEDACOS.splice(i, 1);
+  }
+}
+const _c = new T.Vector3(), _dq = new T.Quaternion(), _rw = new T.Vector3(), _x = new T.Vector3(), _y = new T.Vector3(), _z = new T.Vector3(), _m4 = new T.Matrix4();
+const _e = new T.Euler(), _qy = new T.Quaternion(), _off = new T.Vector3(), _up = new T.Vector3(0, 1, 0), _inv = new T.Quaternion(), _tu = new T.Vector3();
+
+// ---------- Personagem (ragdoll ativo) ----------
+const BONECOS = [];
+class Boneco {
+  constructor(tipo, x, z, rumo) {
+    const D = TIPOS_BONECO[tipo], M = modeloDe(tipo);
+    this.tipo = tipo; this.D = D; this.M = M; this.k = M.k; this.time = D.time;
+    this.ossos = {};
+    const lista = [];
+    for (const [n, pai] of OSSOS_DEF) {
+      const b = new T.Bone(); b.name = n; this.ossos[n] = b; lista.push(b);
+      b.position.copy(M.repouso[n]);
+      if (pai) { b.position.sub(M.repouso[pai]); this.ossos[pai].add(b); }
+    }
+    this.raizObj = new T.Group(); this.raizObj.add(this.ossos.Hips); cena.add(this.raizObj);
+    this.malha = new T.SkinnedMesh(M.geo, MAT_BONECO);
+    this.malha.frustumCulled = false;
+    this.malha.bind(new T.Skeleton(lista, M.inversas), new T.Matrix4());
+    cena.add(this.malha);
+    this.anexado = new Set(NOMES);
+    this.anexadosLista = NOMES.slice();
+    this.pts = M.pontosRepouso.map(v => v.clone()); this.ant = this.pts.map(v => v.clone());
+    this.alvos = this.pts.map(v => v.clone()); this.alvosAnt = this.pts.map(v => v.clone());
+    this.raios = M.raios; this.pesos = M.pesos;
+    this.hPt = new Float32Array(NP); this.topo = new Uint8Array(NP); this.fora = new Uint8Array(NP);
+    this.hastes = M.hastes.map(h => h.slice());
+    this.cadeias = M.cadeias.slice();
+    this.W = { T: new T.Quaternion() };
+    for (const c of this.cadeias) this.W[c[0]] = new T.Quaternion();
+    this.pedacos = [];
+    // controle
+    this.raiz = new T.Vector3(x, 0, z); this.rumo = rumo; this.rumoAlvo = rumo;
+    this.vel = 0; this.velAlvo = 0; this.fase = Math.random(); this.tempo = Math.random() * 10;
+    this.estado = 'ativo'; this.forca = 1; this.tonto = 0; this.carencia = 0.6; this.tQueda = 0; this.tEstado = 0;
+    this.vida = D.vida; this.danoOsso = {}; this.moleza = D.moleza * rnd(0.92, 1.08);
+    this.acao = 'parado'; this.acaoT = 0; this.ataqueF = 0; this.alvo = null; this.mira = 0; this.puxada = 0; this.inclMira = 0;
+    this.dorme = false; this.tCalmo = 0; this.tMorto = 0; this.afundando = false; this.perneta = false;
+    this.semArma = !D.espada && !D.machado && !D.arco; this.temEscudo = !!D.escudo;
+    this.tAtirar = rnd(1, 2.5); this.velVec = new T.Vector3(); this.ofsX = 0; this.linhaTiro = 28;
+    this.poseFantasma(POSE.parado(0));
+    for (let i = 0; i < NP; i++) { this.pts[i].copy(this.alvos[i]); this.ant[i].copy(this.alvos[i]); this.alvosAnt[i].copy(this.alvos[i]); }
+    this.aplicarOssos();
+    BONECOS.push(this);
+  }
+  vivo() { return this.estado !== 'morto'; }
+  lerPontos(dest) {
+    this.raizObj.updateMatrixWorld(true);
+    for (let i = 0; i < NP; i++) {
+      if (this.fora[i]) continue;
+      const d = PONTOS_DEF[i], o = d[2];
+      dest[i].set(o[0] * this.k, o[1] * this.k, o[2] * this.k).applyMatrix4(this.ossos[d[1]].matrixWorld);
+    }
+  }
+  poseFantasma(pose) {
+    _qy.setFromAxisAngle(_up, this.rumo);
+    for (const n of this.anexadosLista) {
+      const e = pose[n] || ZERO3;
+      this.ossos[n].quaternion.setFromEuler(_e.set(e[0], e[1], e[2]));
+    }
+    this.ossos.Hips.quaternion.premultiply(_qy);
+    const q = pose._quadril || ZERO3, k = this.k;
+    _off.set(q[0] * k, 0, q[2] * k).applyQuaternion(_qy);
+    const chaoY = chaoEm(this.raiz.x, this.raiz.z);
+    this.ossos.Hips.position.set(this.raiz.x + _off.x, chaoY + QUADRIL_Y * k + q[1] * k, this.raiz.z + _off.z);
+    const t = this.alvosAnt; this.alvosAnt = this.alvos; this.alvos = t;
+    this.lerPontos(this.alvos);
+  }
+  quadros() {
+    const p = this.pts;
+    _x.subVectors(p[P.hipL], p[P.hipR]).normalize();
+    _y.subVectors(p[P.neck], p[P.pelvis]);
+    _y.addScaledVector(_x, -_x.dot(_y)).normalize();
+    _z.crossVectors(_x, _y);
+    this.W.T.setFromRotationMatrix(_m4.makeBasis(_x, _y, _z));
+    for (const c of this.cadeias) {
+      _rw.copy(this.M.dirRepouso[c[0]]).applyQuaternion(this.W[c[1]]);
+      _c.subVectors(p[c[3]], p[c[2]]).normalize();
+      if (_rw.dot(_c) < -0.995) continue;
+      _dq.setFromUnitVectors(_rw, _c);
+      this.W[c[0]].multiplyQuaternions(_dq, this.W[c[1]]);
+    }
+  }
+  dobradicas() {
+    this.quadros();
+    const p = this.pts, fora = this.fora, MAXC = 0.006 * this.k;
+    const empurra = (i, j, kk, dir, q) => { p[i].addScaledVector(dir, q * 0.5); p[j].addScaledVector(dir, q * 0.5); p[kk].addScaledVector(dir, -q * 0.5); };
+    for (const s of ['L', 'R']) {
+      const L = s === 'L' ? 'Left' : 'Right';
+      if (this.anexado.has(L + 'ForeArm') && this.anexado.has(L + 'Hand')) {
+        _f.set(0, 0, 1).applyQuaternion(this.W[L + 'Arm']);
+        const d = _d.subVectors(p[P['wrist' + s]], p[P['elbow' + s]]).dot(_f);
+        if (d < -0.01) empurra(P['wrist' + s], P['tip' + s], P['elbow' + s], _f, Math.min(-d, MAXC));
+      }
+      if (this.anexado.has(L + 'Leg') && this.anexado.has(L + 'Foot')) {
+        _f.set(0, 0, 1).applyQuaternion(this.W[L + 'UpLeg']);
+        let d = _d.subVectors(p[P['ankle' + s]], p[P['knee' + s]]).dot(_f);
+        if (d > 0.01) empurra(P['ankle' + s], P['toe' + s], P['knee' + s], _f, -Math.min(d, MAXC));
+        _f.set(0, 0, 1).applyQuaternion(this.W[L + 'Leg']);
+        d = _d.subVectors(p[P['toe' + s]], p[P['ankle' + s]]).dot(_f);
+        if (d < 0.05 * this.k) p[P['toe' + s]].addScaledVector(_f, Math.min(0.05 * this.k - d, MAXC));
+      }
+    }
+  }
+  colisaoTronco() {
+    const p = this.pts, a = p[P.pelvis], b = p[P.neck];
+    _seg.subVectors(b, a);
+    const L2 = _seg.lengthSq(), rt = 0.12 * this.k;
+    for (const i of MEMBROS) {
+      if (this.fora[i]) continue;
+      const q = p[i];
+      const t = clamp(_d.subVectors(q, a).dot(_seg) / L2, 0, 1);
+      _f.copy(a).addScaledVector(_seg, t);
+      _d.subVectors(q, _f);
+      const dist = _d.length(), min = rt + this.raios[i];
+      if (dist < min && dist > 1e-6) q.addScaledVector(_d, Math.min(min - dist, 0.01) / dist);
+    }
+  }
+  fisica(escalaVel) {
+    const kb = forcaMusculo(this.moleza) * this.forca, kd = Math.min(0.4, kb * 0.9);
+    integrar(this, kb, kd, escalaVel);
+    for (let it = 0; it < ITER; it++) {
+      resolverHastes(this.pts, this.hastes);
+      if (it === 2 || it === ITER - 1) { this.dobradicas(); this.colisaoTronco(); }
+      if (!this.afundando) chaoECaixas(this);
+    }
+  }
+  aplicarOssos() {
+    this.quadros();
+    const o = this.ossos;
+    o.Hips.position.copy(this.pts[P.pelvis]);
+    o.Hips.quaternion.copy(this.W.T);
+    for (const b of OSSOS_TRONCO) if (b !== 'Hips' && this.anexado.has(b)) o[b].quaternion.identity();
+    for (const c of this.cadeias) {
+      _inv.copy(this.W[c[1]]).invert();
+      o[c[0]].quaternion.multiplyQuaternions(_inv, this.W[c[0]]);
+    }
+    this.raizObj.updateMatrixWorld(true);
+  }
+  // Arranca um osso (e tudo que vem depois dele)
+  cortar(nome) {
+    if (!this.anexado.has(nome) || !CORTAVEIS.has(nome)) return null;
+    const ch = this.cadeias.find(c => c[0] === nome);
+    if (!ch) return null;
+    const ossosFrag = [];
+    this.ossos[nome].traverse(o => { if (o.isBone && this.anexado.has(o.name)) ossosFrag.push(o.name); });
+    const conj = new Set(ossosFrag), a = ch[2];
+    const fragIdx = [];
+    for (let i = 0; i < NP; i++) if (!this.fora[i] && i !== a && conj.has(PONTOS_DEF[i][1])) fragIdx.push(i);
+    if (!fragIdx.length) return null;
+    const cadFrag = this.cadeias.filter(c => conj.has(c[0]));
+    this.raizObj.updateMatrixWorld(true);
+    const ped = new Pedaco(this, nome, ossosFrag, a, fragIdx, cadFrag);
+    for (const i of fragIdx) this.fora[i] = 1;
+    this.hastes = this.hastes.filter(h => !(this.fora[h[0]] || this.fora[h[1]]));
+    this.cadeias = this.cadeias.filter(c => !conj.has(c[0]));
+    for (const n of ossosFrag) this.anexado.delete(n);
+    this.anexadosLista = NOMES.filter(n => this.anexado.has(n));
+    cena.attach(this.ossos[nome]);
+    this.pedacos.push(ped);
+    if (nome.indexOf('UpLeg') >= 0 || nome.indexOf('Leg') >= 0) this.perneta = true;
+    if (nome === 'RightArm' || nome === 'RightForeArm' || nome === 'RightHand') this.semArma = true;
+    if (nome === 'LeftArm' || nome === 'LeftForeArm' || nome === 'LeftHand') { this.temEscudo = false; if (this.D.arco) this.semArma = true; }
+    this.acordar();
+    return ped;
+  }
+  acordar() { this.dorme = false; this.tCalmo = 0; }
+  remover() {
+    cena.remove(this.malha); cena.remove(this.raizObj);
+    for (const ped of this.pedacos) { cena.remove(ped.osso); const i = PEDACOS.indexOf(ped); if (i >= 0) PEDACOS.splice(i, 1); }
+    const i = BONECOS.indexOf(this); if (i >= 0) BONECOS.splice(i, 1);
+  }
+  ponto(nome) { return this.pts[P[nome]]; }
+}
+
+// =====================================================================
+//  COMBATE: flechas (uma única malha instanciada), acertos por cápsula,
+//  dano por parte do corpo, sangue, explosões e sons sintetizados
+// =====================================================================
+
+// ---------- Som (gerado na hora, nada para baixar) ----------
+let audio = null, somLigado = true, ruidoBuf = null;
+function iniciarAudio() {
+  if (audio) { if (audio.state === 'suspended') audio.resume(); return; }
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    ruidoBuf = audio.createBuffer(1, audio.sampleRate * 1.2, audio.sampleRate);
+    const d = ruidoBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  } catch (e) { audio = null; }
+}
+let somRecente = 0;
+function som(tipo, vol) {
+  if (!audio || !somLigado) return;
+  const t = audio.currentTime;
+  if (tipo !== 'explosao' && tipo !== 'trombeta' && t - somRecente < 0.025) return;
+  somRecente = t;
+  const saida = audio.createGain(); saida.connect(audio.destination);
+  const v = (vol || 1) * 0.5;
+  const ruido = (dur, freq, q, tipoF) => {
+    const s = audio.createBufferSource(); s.buffer = ruidoBuf;
+    const f = audio.createBiquadFilter(); f.type = tipoF || 'bandpass'; f.frequency.value = freq; f.Q.value = q || 1;
+    s.connect(f); f.connect(saida); s.start(t, Math.random() * 0.5, dur); return f;
+  };
+  const osc = (tipoO, f0, f1, dur) => {
+    const o = audio.createOscillator(); o.type = tipoO; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    o.connect(saida); o.start(t); o.stop(t + dur + 0.02); return o;
+  };
+  if (tipo === 'tiro') { saida.gain.setValueAtTime(v * 0.5, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 0.18); osc('triangle', 480, 140, 0.16); ruido(0.08, 2400, 0.7); }
+  else if (tipo === 'carne') { saida.gain.setValueAtTime(v * 0.9, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 0.16); ruido(0.12, 420, 0.9, 'lowpass'); osc('sine', 140, 60, 0.12); }
+  else if (tipo === 'corte') { saida.gain.setValueAtTime(v * 0.9, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 0.28); ruido(0.25, 900, 1.6); osc('sawtooth', 90, 40, 0.18); }
+  else if (tipo === 'madeira') { saida.gain.setValueAtTime(v * 0.8, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 0.2); ruido(0.12, 320, 2.5); osc('square', 110, 70, 0.08); }
+  else if (tipo === 'chao') { saida.gain.setValueAtTime(v * 0.35, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 0.1); ruido(0.06, 700, 1.2); }
+  else if (tipo === 'metal') { saida.gain.setValueAtTime(v * 0.5, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 0.3); osc('triangle', 1400, 900, 0.25); ruido(0.05, 3500, 3); }
+  else if (tipo === 'explosao') { saida.gain.setValueAtTime(v * 1.4, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 1.1); const f = ruido(1.0, 900, 0.5, 'lowpass'); f.frequency.exponentialRampToValueAtTime(70, t + 0.9); osc('sine', 90, 30, 0.8); }
+  else if (tipo === 'trombeta') { saida.gain.setValueAtTime(0.0001, t); saida.gain.exponentialRampToValueAtTime(v * 0.35, t + 0.08); saida.gain.exponentialRampToValueAtTime(0.001, t + 1.1); const f = audio.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; f.connect(saida); for (const fr of [196, 294]) { const o = audio.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(t); o.stop(t + 1.1); } }
+  else if (tipo === 'dor') { saida.gain.setValueAtTime(v * 0.6, t); saida.gain.exponentialRampToValueAtTime(0.001, t + 0.35); osc('sawtooth', 260, 150, 0.3); }
+}
+
+// ---------- Partículas: sangue, fogo, lascas (2 chamadas de desenho) ----------
+const TEX_BOLINHA = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.arc(16, 16, 14, 0, TAU); g.fill();
+  return new T.CanvasTexture(c);
+})();
+class Particulas {
+  constructor(n, tamanho, cores) {
+    this.n = n;
+    this.pos = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.vida = new Float32Array(n); this.estado = new Uint8Array(n);
+    for (let i = 0; i < n; i++) this.pos[i * 3 + 1] = -999;
+    this.geo = new T.BufferGeometry();
+    this.geo.setAttribute('position', new T.BufferAttribute(this.pos, 3));
+    if (cores) { this.cor = new Float32Array(n * 3); this.geo.setAttribute('color', new T.BufferAttribute(this.cor, 3)); }
+    this.mat = new T.PointsMaterial(cores ? { size: tamanho, vertexColors: true, sizeAttenuation: true, depthWrite: false, map: TEX_BOLINHA, alphaTest: 0.4 } : { size: tamanho, color: 0x9a1812, sizeAttenuation: true, map: TEX_BOLINHA, alphaTest: 0.5 });
+    this.obj = new T.Points(this.geo, this.mat); this.obj.frustumCulled = false;
+    cena.add(this.obj);
+    this.prox = 0;
+  }
+  emitir(x, y, z, vx, vy, vz, vida, cor) {
+    const i = this.prox; this.prox = (this.prox + 1) % this.n;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+    this.vida[i] = vida; this.estado[i] = 1;
+    if (cor && this.cor) { this.cor[i * 3] = cor.r; this.cor[i * 3 + 1] = cor.g; this.cor[i * 3 + 2] = cor.b; }
+  }
+  atualizar(dt, grudar, subir) {
+    let algum = false;
+    for (let i = 0; i < this.n; i++) {
+      if (!this.estado[i]) continue;
+      algum = true;
+      this.vida[i] -= dt;
+      const j = i * 3;
+      if (this.vida[i] <= 0) { this.estado[i] = 0; this.pos[j + 1] = -999; continue; }
+      if (this.estado[i] === 1) {
+        if (subir) { this.vel[j + 1] += 1.2 * dt; this.vel[j] *= 0.96; this.vel[j + 2] *= 0.96; if (this.cor) { const k = 1 - dt * 1.6; this.cor[j] *= k; this.cor[j + 1] *= k * 0.98; this.cor[j + 2] *= k * 0.95; } }
+        else this.vel[j + 1] += G * dt;
+        this.pos[j] += this.vel[j] * dt; this.pos[j + 1] += this.vel[j + 1] * dt; this.pos[j + 2] += this.vel[j + 2] * dt;
+        if (grudar) {
+          const h = alturaCampo(this.pos[j], this.pos[j + 2]);
+          if (this.pos[j + 1] < h + 0.015) { this.pos[j + 1] = h + 0.015; this.estado[i] = 2; this.vida[i] = Math.min(this.vida[i], rnd(5, 9)); }
+        }
+      }
+    }
+    if (algum) this.geo.attributes.position.needsUpdate = true;
+    if (algum && this.cor) this.geo.attributes.color.needsUpdate = true;
+  }
+  limpar() { this.estado.fill(0); for (let i = 0; i < this.n; i++) this.pos[i * 3 + 1] = -999; this.geo.attributes.position.needsUpdate = true; }
+}
+const sangue = new Particulas(CELULAR ? 700 : 1100, 0.085);
+const fogo = new Particulas(CELULAR ? 220 : 360, 0.55, true);
+const C_FOGO = [new T.Color('#ffd25a'), new T.Color('#ff8a2a'), new T.Color('#e5452a'), new T.Color('#8a8a8a')];
+const C_LASCA = new T.Color('#8a5a2e');
+
+function jatoSangue(p, dir, n, forca) {
+  for (let i = 0; i < n; i++) {
+    const f = (forca || 2.5) * rnd(0.3, 1.1);
+    sangue.emitir(p.x, p.y, p.z, (dir ? dir.x * f : 0) + rnd(-1.4, 1.4), (dir ? dir.y * f : 0) + rnd(0.4, 2.6), (dir ? dir.z * f : 0) + rnd(-1.4, 1.4), rnd(1.5, 3));
+  }
+}
+// esguichos que continuam saindo dos cotos por um tempo
+const ESGUICHOS = [];
+function esguichar(ponto, tempo) { ESGUICHOS.push({ p: ponto, t: tempo }); }
+function atualizarEsguichos(dt) {
+  for (let i = ESGUICHOS.length - 1; i >= 0; i--) {
+    const e = ESGUICHOS[i];
+    e.t -= dt;
+    if (e.t <= 0) { ESGUICHOS.splice(i, 1); continue; }
+    const n = Math.random() < 0.6 ? 2 : 1;
+    for (let k = 0; k < n; k++) sangue.emitir(e.p.x, e.p.y, e.p.z, rnd(-1.2, 1.2), rnd(1.0, 3.2) * Math.min(1, e.t + 0.3), rnd(-1.2, 1.2), rnd(1.2, 2.2));
+  }
+}
+
+// ---------- Flechas ----------
+const MAX_FLECHAS = CELULAR ? 110 : 160;
+function geoFlecha() {
+  const pecas = [];
+  const pint = (g, hex) => { g.deleteAttribute('uv'); const c = new T.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new T.BufferAttribute(a, 3)); pecas.push(g); };
+  const haste = new T.CylinderGeometry(0.011, 0.011, 0.78, 4); haste.rotateX(Math.PI / 2); haste.translate(0, 0, -0.43); pint(haste, '#9c7446');
+  const ponta = new T.ConeGeometry(0.026, 0.09, 4); ponta.rotateX(Math.PI / 2); ponta.translate(0, 0, -0.04); pint(ponta, '#d9dde3');
+  for (const r of [0, Math.PI / 2]) { const pena = new T.BoxGeometry(0.075, 0.003, 0.13); pena.rotateZ(r); pena.translate(0, 0, -0.76); pint(pena, '#f1ece0'); }
+  return T.BufferGeometryUtils.mergeBufferGeometries(pecas, false);
+}
+const malhaFlechas = new T.InstancedMesh(geoFlecha(), new T.MeshLambertMaterial({ vertexColors: true }), MAX_FLECHAS);
+malhaFlechas.instanceMatrix.setUsage(T.DynamicDrawUsage);
+malhaFlechas.frustumCulled = false;
+cena.add(malhaFlechas);
+const C_NORMAL = new T.Color(1, 1, 1), C_EXPLO = new T.Color('#ff6a3a'), C_INIMIGA = new T.Color('#c9a27a');
+const FLECHAS = [];
+for (let i = 0; i < MAX_FLECHAS; i++) {
+  FLECHAS.push({ ativa: false, estado: 0, p: new T.Vector3(), v: new T.Vector3(), dono: 'j', tipo: 'normal', osso: null, corpo: null, local: new T.Matrix4(), mundo: new T.Matrix4(), idade: 0, ordem: 0 });
+  malhaFlechas.setColorAt(i, C_NORMAL);
+}
+const _escondida = new T.Matrix4().makeScale(0, 0, 0);
+for (let i = 0; i < MAX_FLECHAS; i++) malhaFlechas.setMatrixAt(i, _escondida);
+let ordemFlecha = 0;
+function novaFlecha() {
+  let livre = FLECHAS.find(f => !f.ativa);
+  if (!livre) {
+    let velha = null;
+    for (const f of FLECHAS) if (f.estado !== 0 && (!velha || f.ordem < velha.ordem)) velha = f;
+    livre = velha || FLECHAS[0];
+  }
+  livre.ativa = true; livre.ordem = ordemFlecha++; livre.idade = 0; livre.osso = null; livre.corpo = null;
+  return livre;
+}
+const _z1 = new T.Vector3(0, 0, 1), _qa = new T.Quaternion(), _um = new T.Vector3(1, 1, 1), _pa = new T.Vector3(), _pb = new T.Vector3(), _ph = new T.Vector3(), _inv4 = new T.Matrix4();
+function atirarFlecha(origem, vel, dono, tipo) {
+  const f = novaFlecha();
+  f.estado = 0; f.p.copy(origem); f.v.copy(vel); f.dono = dono; f.tipo = tipo || 'normal';
+  malhaFlechas.setColorAt(FLECHAS.indexOf(f), f.tipo === 'explosiva' ? C_EXPLO : (dono === 'i' ? C_INIMIGA : C_NORMAL));
+  if (malhaFlechas.instanceColor) malhaFlechas.instanceColor.needsUpdate = true;
+  return f;
+}
+
+// Distância entre dois segmentos (Ericson); resultado em SS
+const SS = { s: 0, t: 0, d2: 0 };
+function segSeg(p1, q1, p2, q2) {
+  const d1x = q1.x - p1.x, d1y = q1.y - p1.y, d1z = q1.z - p1.z;
+  const d2x = q2.x - p2.x, d2y = q2.y - p2.y, d2z = q2.z - p2.z;
+  const rx = p1.x - p2.x, ry = p1.y - p2.y, rz = p1.z - p2.z;
+  const a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz;
+  let s, t;
+  if (a <= 1e-9 && e <= 1e-9) { s = 0; t = 0; }
+  else if (a <= 1e-9) { s = 0; t = clamp(f / e, 0, 1); }
+  else {
+    const c = d1x * rx + d1y * ry + d1z * rz;
+    if (e <= 1e-9) { t = 0; s = clamp(-c / a, 0, 1); }
+    else {
+      const b = d1x * d2x + d1y * d2y + d1z * d2z, den = a * e - b * b;
+      s = den !== 0 ? clamp((b * f - c * e) / den, 0, 1) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    }
+  }
+  const cx = p1.x + d1x * s - (p2.x + d2x * t), cy = p1.y + d1y * s - (p2.y + d2y * t), cz = p1.z + d1z * s - (p2.z + d2z * t);
+  SS.s = s; SS.t = t; SS.d2 = cx * cx + cy * cy + cz * cz;
+  return SS;
+}
+// Testa um segmento (A→B) contra o corpo; devolve o primeiro acerto
+const ACERTO = { s: 2, corpo: null, osso: null, escudo: false };
+const _ce = new T.Vector3(), _ne = new T.Vector3(), _ab = new T.Vector3();
+function testarBoneco(b, A, B, extra) {
+  const pts = b.pts, k = b.k;
+  const centro = pts[P.pelvis];
+  _ab.subVectors(B, A);
+  const L = _ab.length();
+  // descarte rápido
+  const tC = clamp(_d.subVectors(centro, A).dot(_ab) / (L * L || 1), 0, 1);
+  _f.copy(A).addScaledVector(_ab, tC);
+  if (_f.distanceToSquared(centro) > (1.6 * k + extra) ** 2) return;
+  // escudo (disco)
+  if (b.temEscudo && b.anexado.has('LeftHand')) {
+    const m = b.ossos.LeftHand.matrixWorld;
+    _ce.set(0.005 * k, -0.1 * k, 0.005 * k).applyMatrix4(m);
+    _ne.set(0, -1, 0).transformDirection(m);
+    const den = _ab.dot(_ne);
+    if (Math.abs(den) > 1e-5) {
+      const s = _d.subVectors(_ce, A).dot(_ne) / den;
+      if (s >= 0 && s <= 1 && s < ACERTO.s) {
+        _f.copy(A).addScaledVector(_ab, s);
+        if (_f.distanceToSquared(_ce) < (0.31 * k) ** 2) { ACERTO.s = s; ACERTO.corpo = b; ACERTO.osso = 'LeftHand'; ACERTO.escudo = true; }
+      }
+    }
+  }
+  // tronco
+  segSeg(A, B, pts[P.pelvis], pts[P.neck]);
+  if (SS.d2 < (0.16 * k + extra) ** 2 && SS.s < ACERTO.s) { ACERTO.s = SS.s; ACERTO.corpo = b; ACERTO.osso = SS.t < 0.33 ? 'Hips' : SS.t < 0.66 ? 'Spine' : 'Chest'; ACERTO.escudo = false; }
+  for (const c of b.cadeias) {
+    if (c[0] === 'Head') {
+      const ph = pts[P.head];
+      const t = clamp(_d.subVectors(ph, A).dot(_ab) / (L * L || 1), 0, 1);
+      _f.copy(A).addScaledVector(_ab, t);
+      if (_f.distanceToSquared(ph) < (0.13 * k + extra) ** 2 && t < ACERTO.s) { ACERTO.s = t; ACERTO.corpo = b; ACERTO.osso = 'Head'; ACERTO.escudo = false; }
+      continue;
+    }
+    segSeg(A, B, pts[c[2]], pts[c[3]]);
+    if (SS.d2 < (c[4] + extra) ** 2 && SS.s < ACERTO.s) { ACERTO.s = SS.s; ACERTO.corpo = b; ACERTO.osso = c[0]; ACERTO.escudo = false; }
+  }
+}
+function testarPedaco(pd, A, B) {
+  for (const c of pd.cadeias) {
+    segSeg(A, B, pd.pts[c.a], pd.pts[c.c]);
+    if (SS.d2 < (c.raio + 0.02) ** 2 && SS.s < ACERTO.s) { ACERTO.s = SS.s; ACERTO.corpo = pd; ACERTO.osso = c.nome; ACERTO.escudo = false; }
+  }
+}
+function testarSegmento(A, B, dono, extra) {
+  ACERTO.s = 2; ACERTO.corpo = null; ACERTO.osso = null; ACERTO.escudo = false;
+  for (const b of BONECOS) {
+    if (b.afundando) continue;
+    if (dono === 'j' && b.time !== 'inimigo') continue;
+    if (dono === 'i' && b.time === 'inimigo') continue;
+    testarBoneco(b, A, B, extra || 0);
+  }
+  if (dono === 'j') for (const pd of PEDACOS) testarPedaco(pd, A, B);
+  return ACERTO;
+}
+// segmento contra caixas (método das placas)
+function segCaixa(A, B, c) {
+  let t0 = 0, t1 = 1;
+  const eixos = [['x', c.x0, c.x1], ['y', -50, c.y1], ['z', c.z0, c.z1]];
+  for (const [e, lo, hi] of eixos) {
+    const d = B[e] - A[e];
+    if (Math.abs(d) < 1e-9) { if (A[e] < lo || A[e] > hi) return 2; continue; }
+    let ta = (lo - A[e]) / d, tb = (hi - A[e]) / d;
+    if (ta > tb) { const x = ta; ta = tb; tb = x; }
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    if (t0 > t1) return 2;
+  }
+  return t0;
+}
+
+function cravarNoOsso(f, corpo, nomeOsso, ponto, dir) {
+  const osso = corpo.ossos ? corpo.ossos[nomeOsso] : corpo.dono.ossos[nomeOsso];
+  if (!osso) { f.estado = 2; return; }
+  osso.updateMatrixWorld(true);
+  _qa.setFromUnitVectors(_z1, dir);
+  _ph.copy(ponto).addScaledVector(dir, 0.07);
+  f.mundo.compose(_ph, _qa, _um);
+  _inv4.copy(osso.matrixWorld).invert();
+  f.local.multiplyMatrices(_inv4, f.mundo);
+  f.osso = osso; f.corpo = corpo.ossos ? corpo : corpo.dono; f.estado = 1;
+}
+function empurrarCorpo(corpo, ponto, dir, forca) {
+  const pts = corpo.pts, ant = corpo.ant;
+  let melhor = -1, md = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    if (corpo.fora && corpo.fora[i]) continue;
+    const d = pts[i].distanceToSquared(ponto);
+    if (d < md) { md = d; melhor = i; }
+  }
+  if (melhor < 0) return;
+  ant[melhor].addScaledVector(dir, -forca * PASSO);
+  if (corpo.ossos) ant[P.pelvis].addScaledVector(dir, -forca * 0.25 * PASSO);
+  if (corpo.acordar) corpo.acordar(); else { corpo.dorme = false; corpo.tCalmo = 0; }
+}
+
+const _dirF = new T.Vector3();
+function atualizarFlechas(dt) {
+  for (let i = 0; i < MAX_FLECHAS; i++) {
+    const f = FLECHAS[i];
+    if (!f.ativa) continue;
+    f.idade += dt;
+    if (f.estado === 0) {
+      _pa.copy(f.p);
+      f.v.y += G * dt;
+      f.p.addScaledVector(f.v, dt);
+      _dirF.copy(f.v).normalize();
+      // ponta um pouco à frente para não atravessar nada fino
+      _pb.copy(f.p).addScaledVector(_dirF, 0.05);
+      const ac = testarSegmento(_pa, _pb, f.dono, 0);
+      let sMelhor = ac.s, tipoAcerto = ac.corpo ? 'corpo' : null;
+      let caixaAcerto = null;
+      for (const c of CAIXAS) {
+        if (!c.ativa) continue;
+        const s = segCaixa(_pa, _pb, c);
+        if (s < sMelhor) { sMelhor = s; tipoAcerto = 'caixa'; caixaAcerto = c; }
+      }
+      if (_pb.y < alturaCampo(_pb.x, _pb.z)) {
+        let lo = 0, hi = 1;
+        for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; _ph.lerpVectors(_pa, _pb, m); if (_ph.y < alturaCampo(_ph.x, _ph.z)) hi = m; else lo = m; }
+        if (hi < sMelhor) { sMelhor = hi; tipoAcerto = 'chao'; }
+      }
+      // inimigos acertando o jogador por cima da muralha
+      if (tipoAcerto) {
+        _ph.lerpVectors(_pa, _pb, Math.min(1, sMelhor));
+        if (f.tipo === 'explosiva') { explodir(_ph.clone()); f.ativa = false; malhaFlechas.setMatrixAt(i, _escondida); continue; }
+        if (tipoAcerto === 'corpo') {
+          const corpo = ac.corpo;
+          if (ac.escudo) { cravarNoOsso(f, corpo, 'LeftHand', _ph, _dirF); empurrarCorpo(corpo, _ph, _dirF, 1.5); som('madeira', 0.7); }
+          else {
+            cravarNoOsso(f, corpo, ac.osso, _ph, _dirF);
+            const forca = f.dono === 'j' ? 5.5 : 3;
+            empurrarCorpo(corpo, _ph, _dirF, forca);
+            if (corpo.ossos) ferir(corpo, ac.osso, f.dono === 'j' ? 1.25 : 1, _dirF, _ph, f.dono === 'j' ? 'jogador' : 'inimigo', 'flecha');
+            else { jatoSangue(_ph, _dirF, 4, 1.5); som('carne', 0.5); }
+          }
+        } else {
+          f.p.copy(_ph).addScaledVector(_dirF, tipoAcerto === 'chao' ? 0.18 : 0.08);
+          f.estado = 2;
+          _qa.setFromUnitVectors(_z1, _dirF);
+          f.mundo.compose(f.p, _qa, _um);
+          som(tipoAcerto === 'chao' ? 'chao' : 'madeira', 0.4);
+        }
+        if (f.estado === 1) malhaFlechas.setMatrixAt(i, f.mundo.multiplyMatrices(f.osso.matrixWorld, f.local));
+        else if (f.estado === 2) malhaFlechas.setMatrixAt(i, f.mundo);
+        continue;
+      }
+      if (f.p.y < -20 || f.idade > 8) { f.ativa = false; malhaFlechas.setMatrixAt(i, _escondida); continue; }
+      _qa.setFromUnitVectors(_z1, _dirF);
+      f.mundo.compose(f.p, _qa, _um);
+      malhaFlechas.setMatrixAt(i, f.mundo);
+    } else if (f.estado === 1) {
+      if (!f.osso.parent) { f.ativa = false; malhaFlechas.setMatrixAt(i, _escondida); continue; }
+      malhaFlechas.setMatrixAt(i, f.mundo.multiplyMatrices(f.osso.matrixWorld, f.local));
+    } else if (f.idade > 25) { f.ativa = false; malhaFlechas.setMatrixAt(i, _escondida); }
+  }
+  malhaFlechas.instanceMatrix.needsUpdate = true;
+}
+function soltarFlechasDe(corpo) {
+  for (let i = 0; i < MAX_FLECHAS; i++) {
+    const f = FLECHAS[i];
+    if (f.ativa && f.estado === 1 && f.corpo === corpo) { f.ativa = false; malhaFlechas.setMatrixAt(i, _escondida); }
+  }
+}
+function limparFlechas() {
+  for (let i = 0; i < MAX_FLECHAS; i++) { FLECHAS[i].ativa = false; malhaFlechas.setMatrixAt(i, _escondida); }
+  malhaFlechas.instanceMatrix.needsUpdate = true;
+}
+
+// Ângulo de lançamento para acertar um ponto (arco baixo)
+const _hd = new T.Vector3();
+function balistica(origem, alvo, v, saida) {
+  _hd.set(alvo.x - origem.x, 0, alvo.z - origem.z);
+  const dx = _hd.length(), dy = alvo.y - origem.y, g = -G;
+  _hd.multiplyScalar(1 / (dx || 1));
+  const v2 = v * v, disc = v2 * v2 - g * (g * dx * dx + 2 * dy * v2);
+  const ang = disc < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(disc)) / (g * dx || 1));
+  saida.set(_hd.x * Math.cos(ang) * v, Math.sin(ang) * v, _hd.z * Math.cos(ang) * v);
+  return { ang, tempo: dx / (v * Math.cos(ang) || 1) };
+}
+
+// ---------- Explosão ----------
+let tremor = 0;
+function explodir(c) {
+  som('explosao', 1);
+  tremor = Math.max(tremor, 0.55);
+  luzExplosao.position.copy(c).y += 1; luzExplosao.intensity = 4;
+  for (let i = 0; i < (CELULAR ? 34 : 50); i++) {
+    const a = Math.random() * TAU, e = Math.random(), sp = rnd(2, 7);
+    fogo.emitir(c.x, c.y + 0.3, c.z, Math.cos(a) * sp * (1 - e * 0.5), rnd(2, 7), Math.sin(a) * sp * (1 - e * 0.5), rnd(0.5, 1.1), C_FOGO[Math.floor(Math.random() * 3)]);
+  }
+  for (let i = 0; i < 14; i++) fogo.emitir(c.x + rnd(-0.6, 0.6), c.y + 0.4, c.z + rnd(-0.6, 0.6), rnd(-1, 1), rnd(0.5, 2), rnd(-1, 1), rnd(1, 1.8), C_FOGO[3]);
+  const R = 4.5;
+  const empurrar = corpo => {
+    const pts = corpo.pts, ant = corpo.ant;
+    let perto = false;
+    for (let i = 0; i < pts.length; i++) {
+      if (corpo.fora && corpo.fora[i]) continue;
+      _d.subVectors(pts[i], c);
+      const d = _d.length();
+      if (d > R) continue;
+      perto = true;
+      _d.multiplyScalar(1 / (d || 1)); _d.y += 0.6; _d.normalize();
+      ant[i].addScaledVector(_d, -16 * (1 - d / R) * PASSO);
+    }
+    if (perto) { if (corpo.acordar) corpo.acordar(); else { corpo.dorme = false; corpo.tCalmo = 0; } }
+  };
+  for (const b of BONECOS.slice()) {
+    if (b.time === 'jogador' || b.afundando) continue;
+    const d = b.pts[P.pelvis].distanceTo(c);
+    if (d > R + 1) continue;
+    empurrar(b);
+    if (b.time !== 'inimigo') continue;
+    const f = 1 - clamp(d / R, 0, 1);
+    if (b.vivo()) { b.tonto = 1; ferir(b, 'Spine', 5 * Math.pow(f, 0.7), null, b.pts[P.chest], 'jogador', 'explosao'); }
+    for (const c2 of b.cadeias.slice()) {
+      if (!CORTAVEIS.has(c2[0])) continue;
+      const dm = b.pts[c2[3]].distanceTo(c);
+      if (dm < 2.6 && Math.random() < 0.7 * (1 - dm / 2.6)) cortarMembro(b, c2[0], 'jogador');
+    }
+  }
+  for (const pd of PEDACOS) empurrar(pd);
+}
+
+// ---------- Dano ----------
+const jogo = { estado: 'menu', pontos: 0, abates: 0, onda: 0, combo: 0, tCombo: 0, portao: 100, chuva: 0, tripla: 3, explosiva: 2, lento: 0, recorde: 0 };
+function cortarMembro(b, nome, fonte) {
+  const ch = b.cadeias.find(c => c[0] === nome);
+  if (!ch) return false;
+  const pontoCorte = b.pts[ch[2]];
+  const ped = b.cortar(nome);
+  if (!ped) return false;
+  som('corte', 0.9);
+  _d.subVectors(ped.pts[1] || ped.pts[0], pontoCorte).normalize();
+  jatoSangue(pontoCorte, _d, 14, 3);
+  esguichar(pontoCorte, 1.4);
+  esguichar(ped.pts[0], 1.0);
+  empurrarCorpo(ped, ped.pts[0], _d, 3.5);
+  if (fonte === 'jogador' && b.time === 'inimigo') {
+    jogo.pontos += 25;
+    if (nome === 'Head') estalo('DECAPITADO!');
+  }
+  if (nome === 'Head' && b.vivo()) morrer(b, fonte, true);
+  else if (b.perneta && b.vivo() && b.estado !== 'caido') { b.estado = 'caido'; b.tEstado = 0; b.forca = 0; }
+  return true;
+}
+function ferir(b, osso, dano, dir, ponto, fonte, golpe) {
+  const vivo = b.vivo();
+  b.acordar();
+  if (dir) jatoSangue(ponto, dir, golpe === 'explosao' ? 6 : 9, 2.2);
+  if (golpe !== 'explosao') som('carne', 0.8);
+  if (b.time === 'jogador') {
+    if (!vivo) return;
+    const perda = osso === 'Head' ? 2 : 1;
+    b.vida -= perda;
+    b.tonto = Math.max(b.tonto, 0.08);
+    piscarDano();
+    som('dor', 0.9);
+    atualizarHud();
+    if (b.vida <= 0) morrer(b, fonte, false);
+    return;
+  }
+  if (osso === 'Head') {
+    if (vivo) b.vida = 0;
+    if (Math.random() < (golpe === 'explosao' ? 0.75 : golpe === 'espada' ? 0.45 : 0.38)) cortarMembro(b, 'Head', fonte);
+    if (b.vivo()) morrer(b, fonte, true);
+    return;
+  }
+  if (OSSOS_TRONCO.has(osso) || osso === 'Hips') b.vida -= dano;
+  else if (CORTAVEIS.has(osso)) {
+    b.danoOsso[osso] = (b.danoOsso[osso] || 0) + dano;
+    const chance = golpe === 'espada' ? 0.45 : golpe === 'explosao' ? 0.7 : 0.5;
+    if (b.danoOsso[osso] >= 1.6 || Math.random() < chance) cortarMembro(b, osso, fonte);
+    b.vida -= dano * 0.55;
+  }
+  if (vivo && b.vivo() && b.vida <= 0) morrer(b, fonte, false);
+  else if (vivo && b.vivo()) b.tonto = Math.max(b.tonto, golpe === 'espada' ? 0.35 : 0.22);
+}
+function morrer(b, fonte, cabeca) {
+  if (!b.vivo()) return;
+  b.estado = 'morto'; b.forca = 0; b.tMorto = 0; b.tEstado = 0;
+  if (b.time === 'inimigo') {
+    jogo.abates++;
+    if (fonte === 'jogador') {
+      jogo.combo = jogo.tCombo > 0 ? jogo.combo + 1 : 1;
+      jogo.tCombo = 2.2;
+      jogo.pontos += b.D.pontos * Math.min(jogo.combo, 6) + (cabeca ? 50 : 0);
+      jogo.chuva = Math.min(8, jogo.chuva + 1);
+      if (cabeca) { estalo('NA CABEÇA!'); jogo.lento = 0.55; }
+      else if (jogo.combo >= 3) estalo('COMBO ×' + Math.min(jogo.combo, 6));
+    }
+  } else if (b.time === 'jogador') {
+    som('dor', 1);
+    for (const n of ['chest', 'neck', 'head']) b.ant[P[n]].z -= 3 * PASSO;
+    fimDeJogo('arqueiro');
+  }
+  atualizarHud();
+}
+
+// =====================================================================
+//  JOGO: inteligência dos personagens, ondas, mira por toque, câmera, HUD
+// =====================================================================
+TIPOS_BONECO.soldado.golpe = 1.2; TIPOS_BONECO.escudeiro.golpe = 1.0; TIPOS_BONECO.bruto.golpe = 2.6; TIPOS_BONECO.aliado.golpe = 1.3;
+let jogador = null;
+const POSTOS = [new T.Vector3(-2.3, 0, 10.7), new T.Vector3(2.3, 0, 10.7), new T.Vector3(0, 0, 11.7)];
+
+Boneco.prototype.levantar = function () {
+  if (this.time === 'jogador') this.raiz.set(POS_JOGADOR.x, 0, POS_JOGADOR.z);
+  else this.raiz.set(this.pts[P.pelvis].x, 0, this.pts[P.pelvis].z);
+  _x.subVectors(this.pts[P.hipL], this.pts[P.hipR]);
+  this.rumo = this.rumoAlvo = Math.atan2(-_x.z, _x.x);
+  this.estado = 'levantando'; this.tEstado = 0; this.vel = 0;
+};
+const IA = {};
+Boneco.prototype.controlar = function (dt) {
+  this.tempo += dt; this.tEstado += dt; this.carencia = Math.max(0, this.carencia - dt);
+  if (this.estado === 'morto') { this.forca = 0; return; }
+  if (this.estado === 'caido') {
+    this.forca = 0;
+    if (this.perneta) { if (this.tEstado > 2.6) morrer(this, 'jogador', false); return; }
+    if (this.tEstado > 2.2) this.levantar();
+  } else if (this.estado === 'levantando') {
+    this.forca = suave(0.1, 1.3, this.tEstado);
+    if (this.tEstado > 1.5) { this.estado = 'ativo'; this.carencia = 0.8; this.forca = 1; }
+  } else {
+    this.tonto = Math.max(0, this.tonto - dt);
+    this.forca = this.tonto > 0 ? 0.1 : Math.min(1, this.forca + dt * 2.5);
+    if (!this.congelado) IA[this.time](this, dt);
+    this.rumo += clamp(angDif(this.rumo, this.rumoAlvo), -2.6 * dt, 2.6 * dt);
+    this.vel += clamp(this.velAlvo - this.vel, -4 * dt, 4 * dt);
+    this.raiz.x += Math.sin(this.rumo) * this.vel * dt;
+    this.raiz.z += Math.cos(this.rumo) * this.vel * dt;
+    const pel = this.pts[P.pelvis];
+    _d.set(pel.x - this.raiz.x, 0, pel.z - this.raiz.z);
+    const sep = _d.length(), lim = 0.45 * this.k;
+    if (sep > lim) this.raiz.addScaledVector(_d, (sep - lim) / sep);
+    if (this.time === 'jogador') this.raiz.set(POS_JOGADOR.x, 0, POS_JOGADOR.z);
+    _tu.set(0, 1, 0).applyQuaternion(this.W.T);
+    const altQ = pel.y - chaoEm(pel.x, pel.z);
+    const desvio = this.pts[P.chest].distanceTo(this.alvos[P.chest]);
+    if (this.carencia <= 0 && (_tu.y < 0.45 || altQ < 0.42 * this.k || desvio > 0.36 * this.k)) this.tQueda += dt; else this.tQueda = 0;
+    if (this.tQueda > 0.15) { this.estado = 'caido'; this.tEstado = 0; this.forca = 0; this.vel = 0; this.ataqueF = 0; }
+  }
+  if (this.estado === 'caido') return;
+  const w1 = suave(1.5, 3.0, this.vel), w0 = Math.min(1, this.vel / 1.4);
+  this.fase = (this.fase + dt / mix(1.05, 0.64, w1)) % 1;
+  let pose = misturar(POSE.parado(this.tempo), misturar(POSE.andar(this.fase), POSE.correr(this.fase), w1), w0);
+  if (this.acao === 'atacar' || this.ataqueF > 0) pose = misturar(pose, poseAtaque(this.ataqueF), 1, BRACO_D);
+  if (this.temEscudo) pose = misturar(pose, POSE_ESCUDO, 1, BRACO_E);
+  if (this.D.arco && this.acao === 'mirar') pose = misturar(pose, poseMirar(this.inclMira, this.puxada), 1, BRACOS_ARCO);
+  this.poseFantasma(pose);
+};
+
+function atualizarAtaque(b, dt) {
+  if (b.acao !== 'atacar' && b.ataqueF <= 0) return;
+  const f0 = b.ataqueF;
+  b.ataqueF += dt / b.D.cadencia;
+  if (f0 < 0.5 && b.ataqueF >= 0.5) golpear(b);
+  if (b.ataqueF >= 1) b.ataqueF = 0;
+}
+const _pc = new T.Vector3(), _pd = new T.Vector3();
+function golpear(b) {
+  if (b.semArma) return;
+  if (b.noPortao) { danoPortao(b.D.dano, b); return; }
+  const alvo = b.alvo;
+  if (!alvo || !alvo.vivo() || alvo.afundando) return;
+  const mao = b.ossos.RightHand, k = b.k;
+  _pc.set(0, -0.07 * k, 0.15 * k).applyMatrix4(mao.matrixWorld);
+  _pd.set(0, -0.07 * k, (b.D.machado ? 0.95 : 0.9) * k).applyMatrix4(mao.matrixWorld);
+  ACERTO.s = 2; ACERTO.corpo = null; ACERTO.osso = null; ACERTO.escudo = false;
+  testarBoneco(alvo, _pc, _pd, 0.07);
+  let osso = ACERTO.corpo === alvo ? ACERTO.osso : null, ponto;
+  if (osso) ponto = new T.Vector3().lerpVectors(_pc, _pd, ACERTO.s);
+  else if (b.pts[P.chest].distanceTo(alvo.pts[P.chest]) < 1.35 * k && Math.random() < 0.65) {
+    const opcoes = ['Chest', 'Spine', 'Head', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftUpLeg', 'RightUpLeg'].filter(n => alvo.anexado.has(n));
+    osso = escolha(opcoes);
+    ponto = alvo.pts[osso === 'Head' ? P.head : osso.indexOf('Arm') >= 0 ? P[osso.indexOf('Left') === 0 ? 'elbowL' : 'elbowR'] : osso.indexOf('UpLeg') >= 0 ? P[osso.indexOf('Left') === 0 ? 'kneeL' : 'kneeR'] : P.chest].clone();
+    ACERTO.escudo = false;
+  }
+  if (!osso) return;
+  const dir = new T.Vector3().subVectors(alvo.pts[P.chest], b.pts[P.chest]).setY(0.15).normalize();
+  if (ACERTO.escudo && ACERTO.corpo === alvo) { som('madeira', 0.8); empurrarCorpo(alvo, ponto, dir, 2); return; }
+  som('metal', 0.5);
+  empurrarCorpo(alvo, ponto, dir, 4.5);
+  ferir(alvo, osso, b.D.golpe, dir, ponto, b.time === 'aliado' ? 'aliado' : 'inimigo', 'espada');
+}
+let portaoBalanco = 0;
+function danoPortao(d, b) {
+  if (jogo.estado !== 'jogando') return;
+  jogo.portao = Math.max(0, jogo.portao - d);
+  som('madeira', 0.9);
+  tremor = Math.max(tremor, d > 6 ? 0.25 : 0.08);
+  portaoBalanco = 0.35;
+  const px = b ? b.raiz.x : 0;
+  for (let i = 0; i < 6; i++) fogo.emitir(clamp(px, -2, 2) + rnd(-0.4, 0.4), 0.8 + rnd(0, 0.5), BARR_Z + 0.35, rnd(-2, 2), rnd(1, 3), rnd(0.5, 2.5), rnd(0.4, 0.8), C_LASCA);
+  atualizarHud();
+  if (jogo.portao <= 0) fimDeJogo('barricada');
+}
+
+IA.inimigo = (b, dt) => {
+  b.velVec.set(Math.sin(b.rumo) * b.vel, 0, Math.cos(b.rumo) * b.vel);
+  if (b.D.arco) {
+    if (b.raiz.z - b.linhaTiro > 0.4 && b.acao !== 'mirar') {
+      b.acao = 'andar'; b.velAlvo = b.D.vel; b.rumoAlvo = Math.atan2((b.ofsX * 2) - b.raiz.x, -12);
+    } else {
+      b.velAlvo = 0;
+      b.acao = b.semArma ? 'parado' : 'mirar';
+      const j = jogador.pts[P.chest];
+      b.rumoAlvo = Math.atan2(j.x - b.raiz.x, j.z - b.raiz.z);
+      if (!b.semArma && jogo.estado === 'jogando') {
+        b.tAtirar -= dt;
+        b.puxada = clamp(1 - b.tAtirar / 1.1, 0, 1);
+        if (b.tAtirar <= 0) { inimigoAtira(b); b.tAtirar = b.D.cadencia * rnd(0.8, 1.3); }
+      }
+    }
+    return;
+  }
+  let alvo = null, md = 6.5;
+  for (const a of BONECOS) if (a.time === 'aliado' && a.vivo() && a.estado !== 'morto') { const d = a.raiz.distanceTo(b.raiz); if (d < md) { md = d; alvo = a; } }
+  let tx, tz, alcance;
+  if (alvo) { tx = alvo.raiz.x; tz = alvo.raiz.z; alcance = 1.0 * b.k + 0.15; }
+  else { tx = PORTAO.x + b.ofsX; tz = PORTAO.z + 0.25 * b.k; alcance = 0.45; }
+  const dx = tx - b.raiz.x, dz = tz - b.raiz.z, dist = Math.hypot(dx, dz);
+  b.rumoAlvo = Math.atan2(dx, dz);
+  if (dist > alcance) { b.acao = 'andar'; b.velAlvo = dist > 8 ? b.D.vel : Math.min(b.D.vel, 1.6); }
+  else { b.acao = 'atacar'; b.velAlvo = 0; b.alvo = alvo; b.noPortao = !alvo; }
+  atualizarAtaque(b, dt);
+};
+IA.aliado = (b, dt) => {
+  b.velVec.set(Math.sin(b.rumo) * b.vel, 0, Math.cos(b.rumo) * b.vel);
+  let alvo = null, md = 10;
+  for (const e of BONECOS) if (e.time === 'inimigo' && e.vivo() && !e.D.arco && e.estado !== 'morto') { const d = e.raiz.distanceTo(b.posto); if (d < md) { md = d; alvo = e; } }
+  let tx, tz, alcance;
+  if (alvo) { tx = alvo.raiz.x; tz = alvo.raiz.z; alcance = 1.05; }
+  else { tx = b.posto.x; tz = b.posto.z; alcance = 0.35; }
+  const dx = tx - b.raiz.x, dz = tz - b.raiz.z, dist = Math.hypot(dx, dz);
+  b.rumoAlvo = (alvo || dist > 0.6) ? Math.atan2(dx, dz) : 0;
+  if (dist > alcance) { b.acao = 'andar'; b.velAlvo = dist > 3 ? b.D.vel : 1.4; }
+  else { b.velAlvo = 0; b.acao = alvo ? 'atacar' : 'parado'; b.alvo = alvo; b.noPortao = false; }
+  atualizarAtaque(b, dt);
+};
+IA.jogador = (b, dt) => {
+  b.velAlvo = 0; b.acao = 'mirar';
+  b.rumoAlvo = jogo.miraYaw;
+  b.inclMira = mix(b.inclMira, jogo.miraIncl, Math.min(1, dt * 10));
+  b.puxada = clamp(1 - jogo.recarga / Math.max(0.01, jogo.recargaMax), 0, 1);
+};
+
+const _orig = new T.Vector3(), _velT = new T.Vector3(), _alvoT = new T.Vector3();
+function posArco(b, saida) {
+  if (b.anexado.has('LeftHand')) b.ossos.LeftHand.getWorldPosition(saida);
+  else saida.copy(b.pts[P.chest]);
+  return saida;
+}
+function inimigoAtira(b) {
+  posArco(b, _orig);
+  const j = jogador.pts[P.chest];
+  _alvoT.set(j.x + rnd(-0.7, 0.7), j.y + rnd(-0.35, 0.65), j.z + rnd(-0.5, 0.5));
+  const r = balistica(_orig, _alvoT, 30, _velT);
+  b.inclMira = r.ang; b.puxada = 0;
+  atirarFlecha(_orig, _velT, 'i', 'normal');
+  som('tiro', 0.35);
+}
+
+// ---------- Jogador: mira por toque ----------
+const raycaster = new T.Raycaster(), _ndc = new T.Vector2(), _rayFim = new T.Vector3();
+function mirarTela(cx, cy) {
+  const r = canvas.getBoundingClientRect();
+  _ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(_ndc, camera);
+  const O = raycaster.ray.origin, D = raycaster.ray.direction, LEN = 160;
+  _rayFim.copy(O).addScaledVector(D, LEN);
+  ACERTO.s = 2; ACERTO.corpo = null;
+  for (const b of BONECOS) if (b.time === 'inimigo' && !b.afundando) testarBoneco(b, O, _rayFim, 0.16);
+  const tCorpo = ACERTO.corpo ? ACERTO.s * LEN : Infinity;
+  let tChao = Infinity;
+  for (let t = 2; t < LEN; t += 0.7) {
+    _ph.copy(O).addScaledVector(D, t);
+    if (_ph.y < alturaCampo(_ph.x, _ph.z)) {
+      let lo = t - 0.7, hi = t;
+      for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; _ph.copy(O).addScaledVector(D, m); if (_ph.y < alturaCampo(_ph.x, _ph.z)) hi = m; else lo = m; }
+      tChao = hi; break;
+    }
+  }
+  if (tCorpo < tChao) {
+    const b = ACERTO.corpo, o = ACERTO.osso;
+    let ponto;
+    if (o === 'Head') ponto = b.pts[P.head].clone();
+    else if (o === 'Hips' || o === 'Spine' || o === 'Chest') ponto = b.pts[o === 'Chest' ? P.chest : o === 'Spine' ? P.spine : P.pelvis].clone();
+    else { const c = b.cadeias.find(c => c[0] === o); ponto = c ? new T.Vector3().lerpVectors(b.pts[c[2]], b.pts[c[3]], 0.5) : b.pts[P.chest].clone(); }
+    return { ponto, vel: b.velVec.clone(), corpo: b };
+  }
+  if (tChao < Infinity) return { ponto: O.clone().addScaledVector(D, tChao), vel: new T.Vector3(), corpo: null };
+  return { ponto: O.clone().addScaledVector(D, 90), vel: new T.Vector3(), corpo: null };
+}
+function disparar(info) {
+  if (jogo.recarga > 0 || !jogador || !jogador.vivo()) return;
+  let tipo = jogo.flecha;
+  if (tipo === 'tripla' && jogo.tripla <= 0) tipo = 'normal';
+  if (tipo === 'explosiva' && jogo.explosiva <= 0) tipo = 'normal';
+  posArco(jogador, _orig);
+  _orig.y += 0.05;
+  const v = tipo === 'explosiva' ? 33 : 38;
+  _alvoT.copy(info.ponto);
+  let r;
+  for (let it = 0; it < 3; it++) {
+    r = balistica(_orig, _alvoT, v, _velT);
+    _alvoT.copy(info.ponto).addScaledVector(info.vel, r.tempo);
+  }
+  const yaw = Math.atan2(_velT.x, _velT.z);
+  const lancar = (dy) => {
+    const vv = _velT.clone().applyAxisAngle(_up, dy + rnd(-0.004, 0.004));
+    atirarFlecha(_orig, vv, 'j', tipo === 'explosiva' ? 'explosiva' : 'normal');
+  };
+  lancar(0);
+  if (tipo === 'tripla') { lancar(0.06); lancar(-0.06); jogo.tripla--; }
+  if (tipo === 'explosiva') jogo.explosiva--;
+  if ((tipo === 'tripla' && jogo.tripla <= 0) || (tipo === 'explosiva' && jogo.explosiva <= 0)) jogo.flecha = 'normal';
+  jogo.recargaMax = tipo === 'normal' ? 0.36 : tipo === 'tripla' ? 0.55 : 0.75;
+  jogo.recarga = jogo.recargaMax;
+  jogo.miraYaw = yaw; jogo.miraIncl = r.ang;
+  som('tiro', 0.8);
+  atualizarHud();
+}
+const FILA_CHUVA = [];
+function chuvaDeFlechas(ponto) {
+  for (let i = 0; i < 20; i++) {
+    const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * 4.8;
+    const alvo = new T.Vector3(ponto.x + Math.cos(a) * rr, 0, ponto.z + Math.sin(a) * rr);
+    alvo.y = alturaCampo(alvo.x, alvo.z);
+    const origem = new T.Vector3(alvo.x + rnd(-2, 2), alvo.y + rnd(24, 30), alvo.z - rnd(6, 9));
+    FILA_CHUVA.push({ t: i * 0.035 + rnd(0, 0.15), origem, vel: alvo.clone().sub(origem).normalize().multiplyScalar(34) });
+  }
+  som('trombeta', 0.6);
+  estalo('CHUVA DE FLECHAS!');
+}
+function atualizarChuva(dt) {
+  for (let i = FILA_CHUVA.length - 1; i >= 0; i--) {
+    const c = FILA_CHUVA[i]; c.t -= dt;
+    if (c.t <= 0) { atirarFlecha(c.origem, c.vel, 'j', 'normal'); FILA_CHUVA.splice(i, 1); if (Math.random() < 0.3) som('tiro', 0.25); }
+  }
+}
+
+// ---------- Ondas ----------
+function sortearTipo() {
+  const o = jogo.onda;
+  const arqueiros = BONECOS.filter(b => b.tipo === 'arqueiro' && b.vivo()).length;
+  const pesos = [['soldado', 1], ['escudeiro', o >= 2 ? 0.4 : 0], ['arqueiro', o >= 3 && arqueiros < 3 ? 0.32 : 0], ['bruto', o >= 4 ? 0.14 + 0.02 * o : 0]];
+  let r = Math.random() * pesos.reduce((s, p) => s + p[1], 0);
+  for (const [n, p] of pesos) { if ((r -= p) < 0) return n; }
+  return 'soldado';
+}
+function gerarInimigo() {
+  const tipo = sortearTipo();
+  const b = new Boneco(tipo, rnd(-10, 10), rnd(46, 54), Math.PI);
+  b.ofsX = rnd(-1.8, 1.8); b.linhaTiro = rnd(19, 27); b.acao = 'andar';
+  return b;
+}
+function garantirAliados() {
+  const quantos = jogo.onda >= 3 ? 3 : 2;
+  for (let i = 0; i < quantos; i++) {
+    const posto = POSTOS[i];
+    const tem = BONECOS.some(b => b.time === 'aliado' && b.vivo() && b.posto === posto);
+    if (tem) continue;
+    const a = new Boneco('aliado', posto.x, posto.z, 0);
+    a.posto = posto;
+  }
+}
+function iniciarOnda() {
+  jogo.onda++;
+  jogo.restante = 5 + jogo.onda * 3;
+  jogo.maxSimult = Math.min(CELULAR ? 8 : 10, 4 + Math.ceil(jogo.onda / 2));
+  jogo.tSpawn = 0.4; jogo.fase = 'combate';
+  garantirAliados();
+  aviso('Onda ' + jogo.onda, jogo.onda === 2 ? 'Chegaram escudeiros' : jogo.onda === 3 ? 'Cuidado com os arqueiros' : jogo.onda === 4 ? 'Os brutamontes vieram' : 'Segure a barricada', 2200);
+  som('trombeta', 0.8);
+  atualizarHud();
+}
+function fimOnda() {
+  jogo.fase = 'intervalo'; jogo.tOnda = 4;
+  jogo.tripla += 3; jogo.explosiva += 1;
+  jogo.portao = Math.min(100, jogo.portao + 20);
+  aviso('Onda ' + jogo.onda + ' vencida', '+3 triplas · +1 explosiva · barricada reparada', 2600);
+  atualizarHud();
+}
+function atualizarOndas(dt) {
+  if (jogo.fase === 'intervalo') { jogo.tOnda -= dt; if (jogo.tOnda <= 0) iniciarOnda(); return; }
+  jogo.tSpawn -= dt;
+  let vivos = 0;
+  for (const b of BONECOS) if (b.time === 'inimigo' && b.vivo()) vivos++;
+  if (jogo.restante > 0 && vivos < jogo.maxSimult && jogo.tSpawn <= 0) {
+    gerarInimigo(); jogo.restante--;
+    jogo.tSpawn = rnd(0.8, 1.6) * (jogo.onda <= 2 ? 1.2 : 1);
+  }
+  if (jogo.fase === 'combate' && jogo.restante === 0 && vivos === 0) fimOnda();
+}
+
+// ---------- Sombras-disco (uma malha instanciada) ----------
+const MAX_SOMBRAS = 70;
+const texSombra = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new T.CanvasTexture(c);
+})();
+const geoSombra = new T.PlaneGeometry(1, 1); geoSombra.rotateX(-Math.PI / 2);
+const sombras = new T.InstancedMesh(geoSombra, new T.MeshBasicMaterial({ map: texSombra, transparent: true, depthWrite: false, fog: true }), MAX_SOMBRAS);
+sombras.frustumCulled = false; sombras.renderOrder = 1;
+cena.add(sombras);
+const _ms = new T.Matrix4(), _qs = new T.Quaternion(), _vs = new T.Vector3(), _ss = new T.Vector3();
+function atualizarSombras() {
+  let n = 0;
+  const por = (p, tam) => {
+    if (n >= MAX_SOMBRAS) return;
+    const h = chaoEm(p.x, p.z), alt = Math.max(0, p.y - h);
+    const e = tam * (1 + alt * 0.25);
+    _ms.compose(_vs.set(p.x, h + 0.03, p.z), _qs, _ss.set(e, 1, e));
+    sombras.setMatrixAt(n++, _ms);
+  };
+  for (const b of BONECOS) if (!b.afundando) por(b.pts[P.pelvis], b.estado === 'morto' || b.estado === 'caido' ? 1.5 * b.k : 0.95 * b.k);
+  for (const pd of PEDACOS) por(pd.centro(), 0.45);
+  sombras.count = n;
+  sombras.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- HUD ----------
+const hud = { onda: $('txtOnda'), pontos: $('txtPontos'), combo: $('txtCombo'), portao: $('barraPortao'), vida: $('coracoes'), tripla: $('qtdTripla'), explosiva: $('qtdExplosiva'), chuva: $('qtdChuva'), carga: $('cargaChuva') };
+const botoesFlecha = Array.from(document.querySelectorAll('[data-flecha]'));
+const ultimo = {};
+function poe(chave, el, valor, prop) {
+  if (ultimo[chave] === valor) return;
+  ultimo[chave] = valor;
+  if (prop) el.style[prop] = valor; else el.textContent = valor;
+}
+function atualizarHud() {
+  poe('onda', hud.onda, 'Onda ' + Math.max(1, jogo.onda));
+  poe('pontos', hud.pontos, String(jogo.pontos));
+  poe('combo', hud.combo, jogo.combo >= 2 && jogo.tCombo > 0 ? 'combo ×' + Math.min(jogo.combo, 6) : '');
+  poe('portao', hud.portao, jogo.portao + '%', 'width');
+  hud.portao.style.background = jogo.portao < 30 ? 'var(--blood)' : 'var(--wood)';
+  const v = jogador ? Math.max(0, jogador.vida) : 5;
+  poe('vida', hud.vida, '♥'.repeat(v) + '♡'.repeat(Math.max(0, 5 - v)));
+  poe('tripla', hud.tripla, '×' + jogo.tripla);
+  poe('explosiva', hud.explosiva, '×' + jogo.explosiva);
+  poe('chuva', hud.chuva, jogo.chuva >= 8 ? 'pronta' : jogo.chuva + '/8');
+  poe('carga', hud.carga, (jogo.chuva / 8 * 100) + '%', 'width');
+  for (const b of botoesFlecha) {
+    const t = b.dataset.flecha;
+    const ativo = t === 'chuva' ? jogo.armaChuva : (!jogo.armaChuva && jogo.flecha === t);
+    b.setAttribute('aria-pressed', String(ativo));
+    b.disabled = t === 'tripla' ? jogo.tripla <= 0 : t === 'explosiva' ? jogo.explosiva <= 0 : t === 'chuva' ? jogo.chuva < 8 : false;
+  }
+}
+let tAviso = null;
+function aviso(txt, sub, ms) {
+  const el = $('aviso');
+  el.textContent = txt;
+  if (sub) { const s = document.createElement('small'); s.textContent = sub; el.appendChild(s); }
+  el.classList.add('ver');
+  clearTimeout(tAviso);
+  tAviso = setTimeout(() => el.classList.remove('ver'), ms || 1800);
+}
+function estalo(txt) {
+  const el = $('estalo');
+  el.textContent = txt;
+  el.classList.remove('ver'); void el.offsetWidth; el.classList.add('ver');
+}
+function piscarDano() {
+  const el = $('vinheta');
+  el.classList.add('ver');
+  setTimeout(() => el.classList.remove('ver'), 140);
+}
+
+// ---------- Estados da partida ----------
+function lerRecorde() { try { return parseInt(localStorage.getItem('arqueiro-recorde') || '0', 10) || 0; } catch (e) { return 0; } }
+function salvarRecorde(v) { try { localStorage.setItem('arqueiro-recorde', String(v)); } catch (e) { /* sem armazenamento */ } }
+jogo.recorde = lerRecorde();
+function textoRecorde() { return jogo.recorde > 0 ? 'Recorde: ' + jogo.recorde + ' pontos' : ''; }
+
+function limparMundo() {
+  for (const b of BONECOS.slice()) b.remover();
+  PEDACOS.length = 0;
+  limparFlechas(); sangue.limpar(); fogo.limpar();
+  ESGUICHOS.length = 0; FILA_CHUVA.length = 0;
+  jogador = null;
+}
+function iniciarPartida() {
+  limparMundo();
+  for (const c of CAIXAS) c.ativa = true;
+  montarCenario();
+  Object.assign(jogo, { estado: 'jogando', pontos: 0, abates: 0, onda: 0, combo: 0, tCombo: 0, portao: 100, chuva: 0, tripla: 3, explosiva: 2, lento: 0, flecha: 'normal', recarga: 0, recargaMax: 0.36, miraYaw: 0, miraIncl: 0.08, armaChuva: false, fase: 'intervalo', tOnda: 1.6, restante: 0, tFim: 0 });
+  jogador = new Boneco('jogador', POS_JOGADOR.x, POS_JOGADOR.z, 0);
+  jogador.carencia = 1e9;
+  $('telaInicio').hidden = true; $('telaFim').hidden = true; $('telaPausa').hidden = true;
+  atualizarHud();
+}
+function fimDeJogo(motivo) {
+  if (jogo.estado !== 'jogando') return;
+  jogo.estado = 'fim'; jogo.tFim = 0; jogo.lento = 0.9;
+  jogo.motivoFim = motivo;
+  if (motivo === 'barricada') { CAIXAS[1].ativa = false; portaoMesh.rotation.x = -1.2; tremor = 0.6; som('madeira', 1); }
+}
+function mostrarFim() {
+  const novo = jogo.pontos > jogo.recorde;
+  if (novo) { jogo.recorde = jogo.pontos; salvarRecorde(jogo.pontos); }
+  $('txtFimTitulo').textContent = jogo.motivoFim === 'arqueiro' ? 'O arqueiro caiu' : 'A barricada caiu';
+  $('txtFimSub').textContent = jogo.motivoFim === 'arqueiro' ? 'As flechas inimigas te acharam.' : 'Os invasores passaram pela porteira.';
+  $('fimPontos').textContent = jogo.pontos; $('fimOnda').textContent = Math.max(1, jogo.onda); $('fimAbates').textContent = jogo.abates;
+  $('txtRecordeFim').textContent = novo && jogo.pontos > 0 ? 'Novo recorde!' : textoRecorde();
+  $('telaFim').hidden = false;
+}
+
+// ---------- Entrada ----------
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (jogo.estado !== 'jogando') return;
+  iniciarAudio();
+  const info = mirarTela(e.clientX, e.clientY);
+  if (jogo.armaChuva) { chuvaDeFlechas(info.ponto); jogo.armaChuva = false; jogo.chuva = 0; atualizarHud(); return; }
+  disparar(info);
+});
+botoesFlecha.forEach(b => b.addEventListener('click', () => {
+  iniciarAudio();
+  const t = b.dataset.flecha;
+  if (t === 'chuva') { if (jogo.chuva >= 8) { jogo.armaChuva = !jogo.armaChuva; if (jogo.armaChuva) aviso('Toque onde a chuva vai cair', '', 1500); } }
+  else { jogo.armaChuva = false; jogo.flecha = t; }
+  atualizarHud();
+}));
+window.addEventListener('keydown', e => {
+  const mapa = { '1': 'normal', '2': 'tripla', '3': 'explosiva', '4': 'chuva' };
+  const b = mapa[e.key] && botoesFlecha.find(x => x.dataset.flecha === mapa[e.key]);
+  if (b && !b.disabled) b.click();
+  if (e.key === 'Escape' || e.key === 'p') $('btnPausa').click();
+});
+$('btnComecar').addEventListener('click', () => { iniciarAudio(); iniciarPartida(); });
+$('btnDeNovo').addEventListener('click', () => { iniciarAudio(); iniciarPartida(); });
+$('btnPausa').addEventListener('click', () => {
+  if (jogo.estado === 'jogando') { jogo.estado = 'pausa'; $('telaPausa').hidden = false; }
+  else if (jogo.estado === 'pausa') { jogo.estado = 'jogando'; $('telaPausa').hidden = true; }
+});
+$('btnVoltar').addEventListener('click', () => { jogo.estado = 'jogando'; $('telaPausa').hidden = true; });
+$('btnReiniciar').addEventListener('click', () => iniciarPartida());
+$('btnSom').addEventListener('click', () => {
+  somLigado = !somLigado;
+  $('btnSom').textContent = somLigado ? '♪' : '×';
+  $('btnSom').setAttribute('aria-label', somLigado ? 'Som ligado' : 'Som desligado');
+  iniciarAudio();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && jogo.estado === 'jogando') { jogo.estado = 'pausa'; $('telaPausa').hidden = false; } });
+
+// ---------- Câmera ----------
+const camBase = new T.Vector3(), camAlvo = new T.Vector3();
+function redimensionar() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const retrato = camera.aspect < 0.85;
+  camera.fov = retrato ? 54 : 46;
+  camBase.set(retrato ? -0.6 : -1.4, PASSARELA + (retrato ? 6.0 : 5.0), retrato ? -4.2 : -4.4);
+  camAlvo.set(0, 0, retrato ? 15.5 : 19);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', redimensionar);
+
+// ---------- Laço principal ----------
+let acumulado = 0, tempoTotal = 0;
+const relogio = new T.Clock();
+let mediaQuadro = 16, tLento = 0, dprAtual = renderer.getPixelRatio();
+function simular(dt) {
+  if (jogo.estado === 'jogando') {
+    atualizarOndas(dt);
+    jogo.recarga = Math.max(0, jogo.recarga - dt);
+    if (jogo.tCombo > 0) { jogo.tCombo -= dt; if (jogo.tCombo <= 0) { jogo.combo = 0; atualizarHud(); } }
+    atualizarChuva(dt);
+  }
+  for (const b of BONECOS) if (!b.dorme && !b.afundando) b.controlar(dt);
+  // ninguém se empilha
+  const vivos = BONECOS.filter(b => b.estado === 'ativo' && b.time !== 'jogador');
+  for (let i = 0; i < vivos.length; i++) for (let j = i + 1; j < vivos.length; j++) {
+    const a = vivos[i].raiz, c = vivos[j].raiz, dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz), min = 0.38 * (vivos[i].k + vivos[j].k);
+    if (d < min && d > 1e-4) { const e = (min - d) / (2 * d); a.x -= dx * e; a.z -= dz * e; c.x += dx * e; c.z += dz * e; }
+  }
+  acumulado += dt;
+  let n = 0;
+  const escalaVel = PASSO / Math.max(dt, 1e-4);
+  while (acumulado >= PASSO && n < 4) {
+    for (const b of BONECOS) if (!b.dorme && !b.afundando) b.fisica(escalaVel);
+    for (const pd of PEDACOS) if (!pd.dorme) pd.fisica();
+    acumulado -= PASSO; n++;
+  }
+  if (n >= 4) acumulado = 0;
+  let mortos = 0;
+  for (const b of BONECOS.slice()) {
+    if (b.estado === 'morto') {
+      b.tMorto += dt; mortos++;
+      if (!b.dorme && !b.afundando) { if (energia(b) < 0.08) { b.tCalmo += dt; if (b.tCalmo > 1) b.dorme = true; } else b.tCalmo = 0; }
+      if (!b.afundando && b.time !== 'jogador' && (b.tMorto > 16 || (mortos > 12 && b.tMorto > 4))) { b.afundando = true; b.dorme = false; b.tAfundar = 0; for (const pd of b.pedacos) pd.esconder(); }
+      if (b.afundando) {
+        b.tAfundar += dt;
+        for (let i = 0; i < NP; i++) { b.pts[i].y -= 0.35 * dt; b.ant[i].copy(b.pts[i]); }
+        if (b.tAfundar > 3) { soltarFlechasDe(b); b.remover(); continue; }
+      }
+    }
+    if (!b.dorme) b.aplicarOssos();
+  }
+  for (const pd of PEDACOS.slice()) {
+    pd.idade += dt;
+    if (!pd.dorme) { pd.aplicarOssos(); if (energia(pd) < 0.08) { pd.tCalmo += dt; if (pd.tCalmo > 1) pd.dorme = true; } else pd.tCalmo = 0; }
+    if (pd.idade > 22) pd.esconder();
+  }
+  while (PEDACOS.length > 40) PEDACOS[0].esconder();
+  atualizarFlechas(dt);
+  sangue.atualizar(dt, true);
+  fogo.atualizar(dt, false, true);
+  atualizarEsguichos(dt);
+  atualizarSombras();
+}
+function passo(dtReal) {
+  tempoTotal += dtReal;
+  if (jogo.estado === 'jogando' || jogo.estado === 'fim') {
+    if (jogo.lento > 0) jogo.lento -= dtReal;
+    simular(dtReal * (jogo.lento > 0 ? 0.3 : 1));
+    if (jogo.estado === 'fim') { jogo.tFim += dtReal; if (jogo.tFim > 1.8 && $('telaFim').hidden) mostrarFim(); }
+  }
+  tremor *= Math.exp(-dtReal * 5);
+  luzExplosao.intensity *= Math.exp(-dtReal * 7);
+  portaoBalanco *= Math.exp(-dtReal * 6);
+  if (portaoMesh && jogo.portao > 0) portaoMesh.rotation.z = Math.sin(tempoTotal * 45) * portaoBalanco * 0.12;
+  camera.position.copy(camBase);
+  if (jogador) camera.position.x += Math.sin(jogo.miraYaw || 0) * 1.2;
+  if (tremor > 0.001 && !MOVIMENTO_REDUZIDO) camera.position.add(_d.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(tremor * 0.35));
+  camera.lookAt(camAlvo);
+}
+function quadro() {
+  requestAnimationFrame(quadro);
+  const dt = Math.min(relogio.getDelta(), 0.05);
+  passo(dt);
+  renderer.render(cena, camera);
+  // qualidade adaptável: se o aparelho sofre, reduz a resolução
+  mediaQuadro = mediaQuadro * 0.95 + dt * 1000 * 0.05;
+  if (mediaQuadro > 26 && jogo.estado === 'jogando') { tLento += dt; if (tLento > 2.5 && dprAtual > 0.8) { dprAtual = Math.max(0.75, dprAtual - 0.2); renderer.setPixelRatio(dprAtual); redimensionar(); tLento = 0; } }
+  else tLento = 0;
+}
+
+// Para testes automáticos
+window.arqueiro = {
+  jogo, passo, iniciar: iniciarPartida, cam: { base: camBase, alvo: camAlvo }, bonecos: BONECOS, pedacos: PEDACOS, flechas: FLECHAS,
+  tocar: (x, y) => { const info = mirarTela(x, y); disparar(info); return info; },
+  atirarEm: (x, y, z, tipo) => { if (tipo) jogo.flecha = tipo; jogo.recarga = 0; disparar({ ponto: new T.Vector3(x, y, z), vel: new T.Vector3() }); },
+  gerar: (tipo, x, z) => { const b = new Boneco(tipo, x, z, Math.PI); b.ofsX = 0; b.linhaTiro = 28; return b; },
+  explodir: (x, y, z) => explodir(new T.Vector3(x, y, z)),
+  cortar: (b, nome) => cortarMembro(b, nome, 'jogador'),
+  fim: motivo => fimDeJogo(motivo),
+  chuva: (x, z) => chuvaDeFlechas(new T.Vector3(x, alturaCampo(x, z), z))
+};
+
+// ---------- Início ----------
+redimensionar();
+gerarTerreno();
+$('txtRecorde').textContent = textoRecorde();
+carregarModelos(f => { $('txtCarregando').textContent = 'Baixando o castelo… ' + Math.round(f * 100) + '%'; })
+  .then(() => {
+    montarCenario();
+    $('txtCarregando').textContent = '';
+    const b = $('btnComecar'); b.disabled = false; b.textContent = 'Defender a muralha';
+    b.focus();
+  });
+for (const b of botoesFlecha) b.disabled = b.dataset.flecha !== 'normal';
+quadro();
+})();
+</script>
