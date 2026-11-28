@@ -137,6 +137,40 @@
   .placar span { font-size: 11px; color: var(--ink-dim); }
   .creditos { margin-top: 12px; font-size: 11px; color: var(--ink-dim); opacity: .8; }
   .carregando { font: 700 13px/1 var(--font-body); color: var(--ink-dim); margin-top: 10px; min-height: 13px; }
+  .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modos .botao { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 14px 8px; }
+  .modos .botao small { font: 600 11.5px/1.3 var(--font-body); letter-spacing: 0; color: #4a3514; }
+  .modos .botao.sec2 { background: #d8d0bf; }
+  .estado { font-size: 11px; color: var(--gold); text-shadow: 0 1px 2px rgba(0,0,0,.7); min-height: 13px; max-width: 46vw; line-height: 1.3; }
+  .ouro { font: 700 12px/1 var(--font-body); color: #ffd56a; text-shadow: 0 1px 2px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
+
+  /* Modo Batalha: joystick, ações, ordens e recrutas */
+  .batalha-hud { position: fixed; inset: 0; pointer-events: none; }
+  body:not(.modo-batalha) .batalha-hud, body:not(.modo-batalha) .ouro, body:not(.modo-batalha) .estado { display: none; }
+  body.modo-batalha .arsenal, body.modo-batalha .coracoes { display: none; }
+  .recrutas {
+    position: absolute; left: 0; right: 0; top: calc(92px + env(safe-area-inset-top, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;
+  }
+  .recruta, .ordem, .acao { pointer-events: auto; cursor: pointer; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .recruta { min-width: 58px; padding: 6px 8px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 11px/1 var(--font-body); }
+  .recruta small { font: 600 10px/1 var(--font-body); color: #ffd56a; font-variant-numeric: tabular-nums; }
+  .recruta:disabled { opacity: .45; }
+  .ordens { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(196px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 6px; }
+  .ordem { padding: 8px 12px; border-radius: 12px; font: 700 12px/1 var(--font-body); text-align: center; min-width: 84px; }
+  .ordem[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; color: var(--gold); }
+  .joystick { position: absolute; left: max(18px, env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: 132px; height: 132px; border-radius: 50%; pointer-events: auto; touch-action: none; background: radial-gradient(circle, rgba(28,22,18,.35) 0%, rgba(28,22,18,.55) 70%); border: 1.5px solid var(--line); }
+  .joy-pino { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(253,247,234,.85); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .acoes { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 8px; align-items: end; justify-items: center; }
+  .acao { border-radius: 50%; width: 62px; height: 62px; display: grid; place-items: center; font: 800 12px/1.05 var(--font-body); text-align: center; touch-action: none; }
+  .acao.grande { width: 96px; height: 96px; grid-row: 1 / span 2; grid-column: 2; font-size: 15px; background: rgba(160, 40, 30, .78); border-color: rgba(255,210,180,.35); }
+  .acao.grande small { display: block; font: 600 9.5px/1.15 var(--font-body); opacity: .85; margin-top: 3px; }
+  .acao.grande.carregado { box-shadow: 0 0 0 4px var(--gold), 0 0 24px rgba(242,181,68,.7); }
+  .acao.destaque { background: rgba(242,181,68,.92); color: #2a1d0c; border-color: var(--gold); animation: pulsa .8s ease-in-out infinite alternate; }
+  @keyframes pulsa { from { transform: scale(1); } to { transform: scale(1.08); } }
+  .acao:disabled { opacity: .45; }
+  @media (prefers-reduced-motion: reduce) { .acao.destaque { animation: none; } }
 </style>
 
 <canvas id="cena" aria-label="Campo de batalha visto de cima da muralha"></canvas>
@@ -144,9 +178,11 @@
 <div class="hud">
   <div class="bloco">
     <span class="onda" id="txtOnda">Onda 1</span>
-    <span class="rot">Barricada</span>
+    <span class="rot" id="rotBarra">Barricada</span>
     <span class="barra" aria-hidden="true"><i id="barraPortao"></i></span>
     <span class="coracoes" id="coracoes" aria-label="Vida do arqueiro">♥♥♥♥♥</span>
+    <span class="ouro" id="txtOuro"></span>
+    <span class="estado" id="estadoHeroi" aria-live="polite"></span>
   </div>
   <div class="pontos"><span id="txtPontos">0</span><span class="combo" id="txtCombo"></span></div>
   <div class="direita">
@@ -174,6 +210,27 @@
   </button>
 </div>
 
+<div class="batalha-hud">
+  <div class="recrutas" role="group" aria-label="Recrutar soldados">
+    <button class="recruta" type="button" data-recruta="soldado">Soldado<small>30</small></button>
+    <button class="recruta" type="button" data-recruta="lanceiro">Lanceiro<small>35</small></button>
+    <button class="recruta" type="button" data-recruta="escudeiro">Escudeiro<small>45</small></button>
+    <button class="recruta" type="button" data-recruta="arqueiro">Arqueiro<small>40</small></button>
+    <button class="recruta" type="button" data-recruta="bruto">Brutamontes<small>90</small></button>
+  </div>
+  <div class="ordens" role="group" aria-label="Ordens para o exército">
+    <button class="ordem" type="button" data-ordem="seguir" aria-pressed="true">Seguir</button>
+    <button class="ordem" type="button" data-ordem="segurar" aria-pressed="false">Segurar</button>
+    <button class="ordem" type="button" data-ordem="atacar" aria-pressed="false">Atacar</button>
+  </div>
+  <div class="joystick" id="joystick" aria-label="Andar"><div class="joy-pino" id="joyPino"></div></div>
+  <div class="acoes">
+    <button class="acao destaque" type="button" id="btnFinalizar" hidden>Finalizar</button>
+    <button class="acao" type="button" id="btnChute">Chute</button>
+    <button class="acao grande" type="button" id="btnAtacar">Atacar<small>segure: golpe pesado</small></button>
+  </div>
+</div>
+
 <div class="dano" id="vinheta"></div>
 <div class="aviso" id="aviso"></div>
 <div class="estalo" id="estalo"></div>
@@ -181,17 +238,19 @@
 <div class="tela" id="telaInicio">
   <div class="cartao">
     <h1>Arqueiro da Muralha</h1>
-    <p>Os invasores marcham contra a barricada. Você é o último arqueiro de pé.</p>
+    <p>Os invasores marcham contra o castelo. Escolha como lutar.</p>
     <ul class="regras">
-      <li><span class="n">1</span><span><b>Toque no campo</b> para atirar. Mire à frente de quem está correndo.</span></li>
-      <li><span class="n">2</span><span><b>Na cabeça</b> mata na hora. Braços e pernas podem ser arrancados.</span></li>
-      <li><span class="n">3</span><span>Escudeiros bloqueiam de frente, arqueiros atiram em você e brutamontes aguentam mais.</span></li>
-      <li><span class="n">4</span><span>Use a <b>tripla</b>, a <b>explosiva</b> e, a cada 8 abates, a <b>chuva de flechas</b>.</span></li>
+      <li><span class="n">◎</span><span><b>Muralha:</b> toque no campo para atirar flechas por cima da barricada.</span></li>
+      <li><span class="n">⚔</span><span><b>Batalha:</b> ande com o joystick, toque em <b>Atacar</b> (segure para o golpe pesado), chute e finalize quem caiu. Recrute com ouro e mande o exército seguir, segurar ou atacar.</span></li>
+      <li><span class="n">✚</span><span>Ferimentos rasos, médios e profundos: golpe na coluna paralisa as pernas, na cabeça atordoa ou tira o movimento de um lado, e braços e pernas quebram ou são arrancados.</span></li>
     </ul>
-    <button class="botao" id="btnComecar" type="button" disabled>Carregando…</button>
+    <div class="modos">
+      <button class="botao" type="button" data-modo="muralha" disabled>Muralha<small>arqueiro na defesa</small></button>
+      <button class="botao" type="button" data-modo="batalha" disabled>Batalha<small>lute e comande</small></button>
+    </div>
     <div class="carregando" id="txtCarregando">Baixando o castelo…</div>
     <div class="recorde" id="txtRecorde"></div>
-    <div class="creditos">Modelos 3D: Kenney (CC0) · Corpos com física de ragdoll</div>
+    <div class="creditos">Modelos 3D e armas: Kenney (CC0) · Corpos com física de ragdoll</div>
   </div>
 </div>
 
@@ -214,6 +273,7 @@
       <div><b id="fimAbates">0</b><span>abates</span></div>
     </div>
     <button class="botao" id="btnDeNovo" type="button">Jogar de novo</button>
+    <button class="botao sec" id="btnMenu" type="button">Trocar de modo</button>
     <div class="recorde" id="txtRecordeFim"></div>
   </div>
 </div>

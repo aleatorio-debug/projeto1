@@ -51,35 +51,63 @@ for (const [L, s] of [['Left', 'L'], ['Right', 'R']]) {
 CADEIAS_DEF.push(['Head', 'T', P.neck, P.head, 0.14]);
 
 // ---------- Visual de cada tipo de personagem ----------
+// Tipos: cores por time (inimigo/aliado), armadura e arma. custo = ouro para recrutar no modo Batalha.
 const TIPOS_BONECO = {
-  soldado:   { time: 'inimigo', vida: 3, k: 1.0, moleza: 0.5, vel: 3.0, corpo: '#a8473a', capacete: '#5b6068', espada: 1, dano: 4, cadencia: 1.0, pontos: 100 },
-  escudeiro: { time: 'inimigo', vida: 3, k: 1.02, moleza: 0.45, vel: 1.5, corpo: '#8e3b33', capacete: '#4b5057', espada: 1, escudo: 1, dano: 4, cadencia: 1.1, pontos: 150 },
-  arqueiro:  { time: 'inimigo', vida: 2, k: 0.97, moleza: 0.5, vel: 2.6, corpo: '#7a5a36', capuz: '#55402a', arco: 1, dano: 1, cadencia: 3.6, pontos: 150 },
-  bruto:     { time: 'inimigo', vida: 8, k: 1.32, moleza: 0.38, vel: 1.35, corpo: '#64281f', capacete: '#3c4046', chifres: 1, machado: 1, dano: 11, cadencia: 1.5, pontos: 300 },
-  aliado:    { time: 'aliado', vida: 6, k: 1.0, moleza: 0.42, vel: 3.2, corpo: '#3b66b5', capacete: '#cdd2da', espada: 1, dano: 1, cadencia: 0.95 },
-  jogador:   { time: 'jogador', vida: 5, k: 1.0, moleza: 0.25, vel: 0, corpo: '#3d7a59', capuz: '#2e5c44', arco: 1, aljava: 1 }
+  soldado:   { vida: 3, k: 1.0, moleza: 0.5, vel: 3.0, cor: { inimigo: '#a8473a', aliado: '#3b66b5' }, capacete: '#5b6068', armadura: 'leve', arma: 'espada', golpe: 1.25, dano: 4, cadencia: 1.0, pontos: 100, custo: 30 },
+  lanceiro:  { vida: 3, k: 1.0, moleza: 0.48, vel: 2.8, cor: { inimigo: '#9a5a2e', aliado: '#2f7a8a' }, capacete: '#5b6068', armadura: 'couro', arma: 'lanca', golpe: 1.35, dano: 3, cadencia: 1.05, pontos: 120, custo: 35 },
+  escudeiro: { vida: 3.5, k: 1.02, moleza: 0.45, vel: 1.6, cor: { inimigo: '#8e3b33', aliado: '#33579b' }, capacete: '#4b5057', armadura: 'media', arma: 'espada', escudo: 'redondo', golpe: 1.1, dano: 4, cadencia: 1.1, pontos: 150, custo: 45 },
+  arqueiro:  { vida: 2, k: 0.97, moleza: 0.5, vel: 2.6, cor: { inimigo: '#7a5a36', aliado: '#4f6f3a' }, capuz: { inimigo: '#55402a', aliado: '#3a5230' }, armadura: 'couro', arco: 1, aljava: 1, dano: 1, cadencia: 3.6, pontos: 150, custo: 40 },
+  bruto:     { vida: 8, k: 1.32, moleza: 0.38, vel: 1.35, cor: { inimigo: '#64281f', aliado: '#283f78' }, capacete: '#3c4046', chifres: 1, armadura: 'pesada', arma: { inimigo: 'machado', aliado: 'martelo' }, golpe: 2.7, dano: 11, cadencia: 1.5, pontos: 300, custo: 90 },
+  heroi:     { vida: 14, k: 1.06, moleza: 0.3, vel: 3.6, cor: { aliado: '#2a4f9c', jogador: '#2a4f9c' }, capacete: '#d9dee6', crista: '#c8352a', armadura: 'pesada', arma: 'espada', escudo: 'retangular', golpe: 1.9, cadencia: 0.62, pontos: 0 },
+  jogador:   { vida: 5, k: 1.0, moleza: 0.25, vel: 0, cor: { jogador: '#3d7a59', aliado: '#3d7a59' }, capuz: { jogador: '#2e5c44', aliado: '#2e5c44' }, armadura: 'couro', arco: 1, aljava: 1, time: 'jogador' }
 };
+// Como cada arma pronta (Kenney) vai na mão: comprimento final (m), ponto de pegada no eixo Y do modelo,
+// giro para o fio cortar na direção do golpe, onde começa a parte que fere e tipo de golpe
+const ARMAS_DEF = {
+  espada:  { comp: 0.95, fino: 0.42, pega: -0.05, giro: Math.PI / 2, ferir: 0.18, golpe: 'corte' },
+  lanca:   { comp: 1.9, fino: 0.38, pega: 0.21, giro: 0, ferir: 0.95, golpe: 'perfuracao' },
+  machado: { comp: 0.9, fino: 0.7, pega: 0.04, giro: Math.PI / 2, ferir: 0.5, golpe: 'corte' },
+  martelo: { comp: 0.9, fino: 0.5, pega: 0.02, giro: Math.PI / 2, ferir: 0.55, golpe: 'impacto' }
+};
+function corDoTime(v, time) { return v && typeof v === 'object' ? (v[time] || v.aliado || v.inimigo) : v; }
 const COR_PELE = '#e1bf9c', COR_BOTA = '#4a3526', COR_METAL = '#cfd4dc', COR_MADEIRA = '#7a5230', COR_CORDA = '#efe6d2';
+const METAL_CLARO = '#b7bec8', METAL_ESCURO = '#7d848e', COURO = '#6b4a2e', COURO_CLARO = '#8a6340';
 
 const MAT_BONECO = new T.MeshLambertMaterial({ vertexColors: true, skinning: true });
 const _cor = new T.Color();
 function pintar(geo, hex, osso) {
   geo.deleteAttribute('uv');
   const n = geo.attributes.position.count;
-  _cor.set(hex);
-  const cor = new Float32Array(n * 3), si = new Float32Array(n * 4), sw = new Float32Array(n * 4);
+  const si = new Float32Array(n * 4), sw = new Float32Array(n * 4);
   const idx = IDX_OSSO[osso];
-  for (let i = 0; i < n; i++) { cor[i * 3] = _cor.r; cor[i * 3 + 1] = _cor.g; cor[i * 3 + 2] = _cor.b; si[i * 4] = idx; sw[i * 4] = 1; }
-  geo.setAttribute('color', new T.BufferAttribute(cor, 3));
+  for (let i = 0; i < n; i++) { si[i * 4] = idx; sw[i * 4] = 1; }
+  if (hex !== null || !geo.attributes.color) {
+    _cor.set(hex || '#888888');
+    const cor = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { cor[i * 3] = _cor.r; cor[i * 3 + 1] = _cor.g; cor[i * 3 + 2] = _cor.b; }
+    geo.setAttribute('color', new T.BufferAttribute(cor, 3));
+  }
   geo.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
   return geo;
 }
 
 const MODELOS_BONECO = {};
-function modeloDe(tipo) {
-  if (MODELOS_BONECO[tipo]) return MODELOS_BONECO[tipo];
+function geoArma(nome) {
+  const A = (typeof ARMAS !== 'undefined' && ARMAS) ? ARMAS[nome] : null;
+  if (!A) return null;
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(A.pos, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(A.nor, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(A.cor, 3));
+  g.setIndex(A.idx);
+  return g;
+}
+function modeloDe(tipo, time) {
+  const chave = tipo + ':' + time;
+  if (MODELOS_BONECO[chave]) return MODELOS_BONECO[chave];
   const D = TIPOS_BONECO[tipo], k = D.k;
+  const arma = corDoTime(D.arma, time);
   const R = {}; OSSOS_DEF.forEach(d => { R[d[0]] = new T.Vector3(d[2], d[3], d[4]); });
   const pecas = [];
   const add = (geo, osso, cor) => pecas.push(pintar(geo, cor, osso));
@@ -104,8 +132,16 @@ function modeloDe(tipo) {
   };
   // acessório definido nas coordenadas locais do osso (o osso não tem rotação no repouso)
   const local = (g, osso, cor) => { g.translate(R[osso].x, R[osso].y, R[osso].z); add(g, osso, cor); };
+  const cilindro = (a, b, ra, rb, osso, cor) => {
+    const dir = new T.Vector3().subVectors(b, a), len = dir.length();
+    const g = new T.CylinderGeometry(rb, ra, len, 8, 1, false);
+    g.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize())));
+    const m = new T.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    g.translate(m.x, m.y, m.z); add(g, osso, cor);
+  };
+  const entre = (a, b, t) => new T.Vector3().lerpVectors(R[a], R[b], t);
 
-  const C = D.corpo;
+  const C = corDoTime(D.cor, time);
   tronco([[0, 0.86], [0.12, 0.87], [0.155, 0.92], [0.16, 0.99], [0.14, 1.07], [0.128, 1.10], [0, 1.10]], 'Hips', C);
   tronco([[0, 1.04], [0.152, 1.04], [0.14, 1.07], [0.128, 1.12], [0.142, 1.21], [0.146, 1.23], [0, 1.23]], 'Spine', C, 0.985);
   tronco([[0, 1.19], [0.138, 1.19], [0.142, 1.21], [0.165, 1.31], [0.172, 1.38], [0.15, 1.44], [0.09, 1.475], [0.05, 1.485], [0, 1.49]], 'Chest', C);
@@ -132,25 +168,65 @@ function modeloDe(tipo) {
   }
   if (D.capuz) {
     const g = new T.SphereGeometry(0.13, 12, 7, 0, TAU, 0, Math.PI * 0.62);
-    g.scale(1, 1.15, 1.1); g.translate(0, 0.1, -0.012); local(g, 'Head', D.capuz);
+    g.scale(1, 1.15, 1.1); g.translate(0, 0.1, -0.012); local(g, 'Head', corDoTime(D.capuz, time));
   }
-  // espada na mão direita (lâmina apontando para a frente da mão)
-  if (D.espada) {
-    const lam = new T.BoxGeometry(0.05, 0.012, 0.78); lam.translate(0, -0.07, 0.5); local(lam, 'RightHand', COR_METAL);
-    const guarda = new T.BoxGeometry(0.2, 0.035, 0.04); guarda.translate(0, -0.07, 0.1); local(guarda, 'RightHand', '#8a6a2a');
-    const pomo = new T.SphereGeometry(0.03, 6, 4); pomo.translate(0, -0.07, -0.05); local(pomo, 'RightHand', '#8a6a2a');
+  // ---- arma pronta (Kenney) na mão direita: eixo Y do modelo vira o "para a frente" da mão ----
+  let pontaArma = 0, ferirArma = 0, golpeArma = 'corte';
+  if (arma) {
+    const AD = ARMAS_DEF[arma], g = geoArma(arma), A = (typeof ARMAS !== 'undefined' && ARMAS) ? ARMAS[arma] : null;
+    if (g && A) {
+      const e = AD.comp / (A.max[1] - A.min[1]);
+      g.scale(e * AD.fino, e, e * AD.fino);   // modelo estilizado é grosso: afina a seção, mantém o comprimento
+      g.rotateX(Math.PI / 2);
+      if (AD.giro) g.rotateZ(AD.giro);
+      g.translate(0, -0.07, -AD.pega * e);
+      local(g, 'RightHand', null);
+      pontaArma = (A.max[1] - AD.pega) * e;
+    } else {
+      const lam = new T.BoxGeometry(0.012, 0.05, 0.78); lam.translate(0, -0.07, 0.5); local(lam, 'RightHand', COR_METAL);
+      const guarda = new T.BoxGeometry(0.035, 0.2, 0.04); guarda.translate(0, -0.07, 0.1); local(guarda, 'RightHand', '#8a6a2a');
+      pontaArma = 0.89;
+    }
+    ferirArma = AD.ferir; golpeArma = AD.golpe;
   }
-  if (D.machado) {
-    const cabo = new T.CylinderGeometry(0.022, 0.022, 1.0, 6); cabo.rotateX(Math.PI / 2); cabo.translate(0, -0.07, 0.42); local(cabo, 'RightHand', COR_MADEIRA);
-    const lamina = new T.BoxGeometry(0.03, 0.26, 0.22); lamina.translate(0, -0.2, 0.82); local(lamina, 'RightHand', COR_METAL);
-  }
-  // escudo redondo no antebraço esquerdo, de frente
+  // ---- escudo pronto na mão esquerda: a face aponta para onde o punho aponta ----
+  let escudo = null;
   if (D.escudo) {
-    // escudo redondo de empunhadura central: a face aponta para onde o punho aponta
-    const e = new T.CylinderGeometry(0.31, 0.31, 0.04, 14); e.translate(0.005, -0.1, 0.005); local(e, 'LeftHand', COR_MADEIRA);
-    const aro = new T.TorusGeometry(0.31, 0.018, 4, 16); aro.rotateX(Math.PI / 2); aro.translate(0.005, -0.1, 0.005); local(aro, 'LeftHand', COR_METAL);
-    const bossa = new T.SphereGeometry(0.06, 8, 5); bossa.scale(1, 0.6, 1); bossa.translate(0.005, -0.125, 0.005); local(bossa, 'LeftHand', COR_METAL);
+    const nome = D.escudo === 'retangular' ? 'escudoRetangular' : 'escudoRedondo';
+    const g = geoArma(nome), A = (typeof ARMAS !== 'undefined' && ARMAS) ? ARMAS[nome] : null;
+    if (g && A && D.escudo === 'retangular') {
+      const e = 0.62 / (A.max[1] - A.min[1]);
+      g.scale(e, e, e * 0.5); g.rotateX(Math.PI / 2); g.translate(0.005, -0.1, -((A.max[1] + A.min[1]) / 2) * e);
+      local(g, 'LeftHand', null);
+      escudo = { centro: [0.005, -0.1, 0.0], raio: 0.33 };
+    } else if (g && A) {
+      const e = 0.31 / (A.max[0] - A.min[0]) * 2;
+      g.scale(e, e, e * 0.45); g.rotateX(Math.PI / 2); g.translate(0.005, -0.1, 0.005);
+      local(g, 'LeftHand', null);
+      escudo = { centro: [0.005, -0.1, 0.005], raio: 0.31 };
+    } else {
+      const ge = new T.CylinderGeometry(0.31, 0.31, 0.04, 14); ge.translate(0.005, -0.1, 0.005); local(ge, 'LeftHand', COR_MADEIRA);
+      escudo = { centro: [0.005, -0.1, 0.005], raio: 0.31 };
+    }
   }
+  // ---- armadura ----
+  if (D.armadura) {
+    const Ar = D.armadura;
+    const placa = Ar === 'couro' ? COURO : Ar === 'leve' ? METAL_ESCURO : METAL_CLARO;
+    tronco([[0.147, 1.16], [0.152, 1.21], [0.177, 1.31], [0.184, 1.38], [0.161, 1.445], [0.1, 1.479], [0.07, 1.486]], 'Chest', placa);
+    const cinto = new T.TorusGeometry(0.152, 0.022, 4, 16); cinto.rotateX(Math.PI / 2); cinto.scale(1, 1, 0.66); cinto.translate(0, 1.0, 0); add(cinto, 'Hips', COURO);
+    const fivela = new T.BoxGeometry(0.05, 0.04, 0.02); fivela.translate(0, 1.0, 0.1); add(fivela, 'Hips', '#c9a24a');
+    if (Ar === 'media' || Ar === 'pesada') for (const [L, s] of [['Left', 1], ['Right', -1]]) {
+      const o = new T.SphereGeometry(0.09, 8, 5, 0, TAU, 0, Math.PI * 0.55); o.scale(1.12, 0.85, 1.05); o.translate(0.175 * s, 1.425, 0); add(o, L + 'Arm', placa);
+    }
+    for (const L of ['Left', 'Right']) {
+      if (Ar === 'pesada') {
+        cilindro(entre(L + 'ForeArm', L + 'Hand', 0.2), entre(L + 'ForeArm', L + 'Hand', 0.85), 0.047, 0.04, L + 'ForeArm', METAL_ESCURO);
+        cilindro(entre(L + 'Leg', L + 'Foot', 0.12), entre(L + 'Leg', L + 'Foot', 0.8), 0.063, 0.05, L + 'Leg', METAL_CLARO);
+      } else cilindro(entre(L + 'ForeArm', L + 'Hand', 0.45), entre(L + 'ForeArm', L + 'Hand', 0.9), 0.042, 0.035, L + 'ForeArm', COURO_CLARO);
+    }
+  }
+  if (D.crista) { const c = new T.BoxGeometry(0.03, 0.09, 0.24); c.translate(0, 0.235, -0.01); local(c, 'Head', D.crista); }
   // arco na mão esquerda: eixo comprido no z local (fica em pé quando o braço aponta)
   if (D.arco) {
     const curva = new T.QuadraticBezierCurve3(new T.Vector3(0, -0.02, 0.62), new T.Vector3(0, -0.22, 0), new T.Vector3(0, -0.02, -0.62));
@@ -192,9 +268,11 @@ function modeloDe(tipo) {
   const M = {
     geo, k, repouso, inversas, pontosRepouso, hastes, dirRepouso,
     cadeias: CADEIAS_DEF.map(c => [c[0], c[1], c[2], c[3], c[4] * k]),
-    raios: PONTOS_DEF.map(p => p[3] * k), pesos: PONTOS_DEF.map(p => p[5])
+    raios: PONTOS_DEF.map(p => p[3] * k), pesos: PONTOS_DEF.map(p => p[5]),
+    arma, pontaArma: pontaArma * k, ferirArma: ferirArma * k, golpeArma,
+    escudo: escudo ? { centro: escudo.centro.map(x => x * k), raio: escudo.raio * k } : null
   };
-  MODELOS_BONECO[tipo] = M;
+  MODELOS_BONECO[chave] = M;
   return M;
 }
 
@@ -327,7 +405,7 @@ function integrar(c, kb, kd, escalaVel) {
     p.y += G * PASSO * PASSO;
     if (noChao) { p.x = q.x + (p.x - q.x) * 0.9; p.z = q.z + (p.z - q.z) * 0.9; }
     if (kb > 0) {
-      const w = c.pesos[i];
+      const w = c.pesos[i] * (c.fraqueza ? c.fraqueza[i] : 1);
       p.lerp(c.alvos[i], kb * w);
       _v.subVectors(p, q);
       _vg.subVectors(c.alvos[i], c.alvosAnt[i]).multiplyScalar(escalaVel);
@@ -409,9 +487,9 @@ const _e = new T.Euler(), _qy = new T.Quaternion(), _off = new T.Vector3(), _up 
 // ---------- Personagem (ragdoll ativo) ----------
 const BONECOS = [];
 class Boneco {
-  constructor(tipo, x, z, rumo) {
-    const D = TIPOS_BONECO[tipo], M = modeloDe(tipo);
-    this.tipo = tipo; this.D = D; this.M = M; this.k = M.k; this.time = D.time;
+  constructor(tipo, x, z, rumo, time) {
+    const D = TIPOS_BONECO[tipo], tm = time || D.time || 'inimigo', M = modeloDe(tipo, tm);
+    this.tipo = tipo; this.D = D; this.M = M; this.k = M.k; this.time = tm;
     this.ossos = {};
     const lista = [];
     for (const [n, pai] of OSSOS_DEF) {
@@ -441,8 +519,14 @@ class Boneco {
     this.estado = 'ativo'; this.forca = 1; this.tonto = 0; this.carencia = 0.6; this.tQueda = 0; this.tEstado = 0;
     this.vida = D.vida; this.danoOsso = {}; this.moleza = D.moleza * rnd(0.92, 1.08);
     this.acao = 'parado'; this.acaoT = 0; this.ataqueF = 0; this.alvo = null; this.mira = 0; this.puxada = 0; this.inclMira = 0;
-    this.dorme = false; this.tCalmo = 0; this.tMorto = 0; this.afundando = false; this.perneta = false;
-    this.semArma = !D.espada && !D.machado && !D.arco; this.temEscudo = !!D.escudo;
+    this.dorme = false; this.tCalmo = 0; this.tMorto = 0; this.afundando = false;
+    this.semArma = !D.arma && !D.arco; this.temEscudo = !!D.escudo;
+    // estado dos ferimentos
+    this.fraqueza = new Float32Array(NP).fill(1); this.fraturas = new Set(); this.efeitos = new Set();
+    this.sangria = 0; this.naoLevanta = false; this.paralisia = null; this.hemi = null; this.concussao = 0;
+    this.lentidao = 1; this.golpeMult = 1; this.contado = false; this.molezaBase = this.moleza;
+    this.ultimaFonte = null; this.ultimaMarca = null; this.ehHeroi = tipo === 'heroi';
+    this.chuteF = 0; this.golpePesado = false; this.execucao = null; this.slotIdx = 0;
     this.tAtirar = rnd(1, 2.5); this.velVec = new T.Vector3(); this.ofsX = 0; this.linhaTiro = 28;
     this.poseFantasma(POSE.parado(0));
     for (let i = 0; i < NP; i++) { this.pts[i].copy(this.alvos[i]); this.ant[i].copy(this.alvos[i]); this.alvosAnt[i].copy(this.alvos[i]); }
@@ -493,12 +577,12 @@ class Boneco {
     const empurra = (i, j, kk, dir, q) => { p[i].addScaledVector(dir, q * 0.5); p[j].addScaledVector(dir, q * 0.5); p[kk].addScaledVector(dir, -q * 0.5); };
     for (const s of ['L', 'R']) {
       const L = s === 'L' ? 'Left' : 'Right';
-      if (this.anexado.has(L + 'ForeArm') && this.anexado.has(L + 'Hand')) {
+      if (this.anexado.has(L + 'ForeArm') && this.anexado.has(L + 'Hand') && !this.fraturas.has(L + 'ForeArm') && !this.fraturas.has(L + 'Arm')) {
         _f.set(0, 0, 1).applyQuaternion(this.W[L + 'Arm']);
         const d = _d.subVectors(p[P['wrist' + s]], p[P['elbow' + s]]).dot(_f);
         if (d < -0.01) empurra(P['wrist' + s], P['tip' + s], P['elbow' + s], _f, Math.min(-d, MAXC));
       }
-      if (this.anexado.has(L + 'Leg') && this.anexado.has(L + 'Foot')) {
+      if (this.anexado.has(L + 'Leg') && this.anexado.has(L + 'Foot') && !this.fraturas.has(L + 'Leg') && !this.fraturas.has(L + 'UpLeg')) {
         _f.set(0, 0, 1).applyQuaternion(this.W[L + 'UpLeg']);
         let d = _d.subVectors(p[P['ankle' + s]], p[P['knee' + s]]).dot(_f);
         if (d > 0.01) empurra(P['ankle' + s], P['toe' + s], P['knee' + s], _f, -Math.min(d, MAXC));
@@ -564,7 +648,7 @@ class Boneco {
     this.anexadosLista = NOMES.filter(n => this.anexado.has(n));
     cena.attach(this.ossos[nome]);
     this.pedacos.push(ped);
-    if (nome.indexOf('UpLeg') >= 0 || nome.indexOf('Leg') >= 0) this.perneta = true;
+    if (nome.indexOf('UpLeg') >= 0 || nome.indexOf('Leg') >= 0) this.naoLevanta = true;
     if (nome === 'RightArm' || nome === 'RightForeArm' || nome === 'RightHand') this.semArma = true;
     if (nome === 'LeftArm' || nome === 'LeftForeArm' || nome === 'LeftHand') { this.temEscudo = false; if (this.D.arco) this.semArma = true; }
     this.acordar();

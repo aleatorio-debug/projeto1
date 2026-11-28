@@ -132,6 +132,7 @@ const LISTA_MODELOS = {
   lenha: 'natureza/log_stack.glb', toco: 'natureza/stump_round.glb', cerca: 'natureza/fence_planksDouble.glb', porteira: 'natureza/fence_gate.glb'
 };
 const MODELOS = {};
+let ARMAS = null; // armas prontas (Kenney) com cor nos vértices, de modelos/armas.json
 const matCastelo = new T.MeshLambertMaterial({ color: 0xffffff });
 const matsCor = new Map();
 function matDaCor(hex) {
@@ -149,7 +150,8 @@ function carregarModelos(progresso) {
   const loader = new T.GLTFLoader();
   const nomes = Object.keys(LISTA_MODELOS);
   let feitos = 0;
-  return fetch('modelos/modelos.json').then(r => r.json()).catch(() => ({})).then(pacote => Promise.all(nomes.map(nome => new Promise(ok => {
+  const armasP = fetch('modelos/armas.json').then(r => r.json()).then(j => { ARMAS = j; }).catch(() => { ARMAS = null; });
+  return armasP.then(() => fetch('modelos/modelos.json')).then(r => r.json()).catch(() => ({})).then(pacote => Promise.all(nomes.map(nome => new Promise(ok => {
     const arq = LISTA_MODELOS[nome], dados = pacote[arq];
     const falhou = () => { MODELOS[nome] = { partes: [], caixa: new T.Box3(new T.Vector3(), new T.Vector3()) }; progresso(++feitos / nomes.length); ok(); };
     if (!dados) { falhou(); return; }
@@ -235,7 +237,9 @@ function malhaDe(nome, esc) {
   return g;
 }
 
-function montarCenario() {
+function montarCenario(modo) {
+  const muralha = modo !== 'batalha';
+  CAIXAS[1].ativa = muralha;
   gerarTerreno();
   // Muralha com porta no meio e torres nas pontas
   for (let i = -4; i <= 4; i++) colocar(i === 0 ? 'doorway' : 'wall', i * ESC, 0, { y: 0, centro: true });
@@ -248,12 +252,14 @@ function montarCenario() {
     colocar('bandeiraLonga', s * 4.1 * ESC, MURO_Z + 0.05, { y: PASSARELA - 0.2, rot: Math.PI / 2, esc: 2.2 });
     colocar('bandeira', s * 2.2 * ESC, -0.9, { y: PASSARELA, esc: 2.4, rot: Math.PI / 2 });
   }
-  // Barricada de tábuas com porteira no meio
-  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) colocar('cerca', s * (2.6 + k * 2.9), BARR_Z, { centro: true, esc: 2.9, y: alturaCampo(s * 3, BARR_Z) - 0.05 });
-  colocar('lenha', -8.4, BARR_Z - 0.6, { esc: 2.6, rot: 0.3 });
-  colocar('lenha', 8.6, BARR_Z - 0.3, { esc: 2.4, rot: -0.4 });
-  colocar('pedrasG', -10.5, BARR_Z + 0.4, { esc: 2.4 });
-  colocar('pedrasG', 10.8, BARR_Z, { esc: 2.2, rot: 1.2 });
+  if (muralha) {
+    // Barricada de tábuas com porteira no meio
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) colocar('cerca', s * (2.6 + k * 2.9), BARR_Z, { centro: true, esc: 2.9, y: alturaCampo(s * 3, BARR_Z) - 0.05 });
+    colocar('lenha', -8.4, BARR_Z - 0.6, { esc: 2.6, rot: 0.3 });
+    colocar('lenha', 8.6, BARR_Z - 0.3, { esc: 2.4, rot: -0.4 });
+    colocar('pedrasG', -10.5, BARR_Z + 0.4, { esc: 2.4 });
+    colocar('pedrasG', 10.8, BARR_Z, { esc: 2.2, rot: 1.2 });
+  }
   // Pátio entre a muralha e a barricada
   colocar('toco', -4.5, 5.2, { esc: 2.6 });
   colocar('lenha', 5.2, 4.6, { esc: 2.2, rot: 1.1 });
@@ -297,5 +303,6 @@ function montarCenario() {
   if (portaoMesh) cena.remove(portaoMesh);
   portaoMesh = malhaDe('porteira', 2.9);
   portaoMesh.position.set(0, alturaCampo(0, BARR_Z) - 0.05, BARR_Z);
+  portaoMesh.visible = muralha;
   cena.add(portaoMesh);
 }
