@@ -98,6 +98,7 @@ function acharCaido(b) {
 function iaHeroi(b, dt) {
   const t = entrada.teclas;
   let ix = entrada.x + (t.a ? 1 : 0) - (t.d ? 1 : 0), iz = entrada.z + (t.w ? 1 : 0) - (t.s ? 1 : 0);
+  if (primeiraPessoa) { const c = Math.cos(fpYaw), s = Math.sin(fpYaw), wx = ix * c + iz * s, wz = -ix * s + iz * c; ix = wx; iz = wz; }
   const mag = Math.min(1, Math.hypot(ix, iz));
   b.alvo = alvoDoHeroi(b);
   if (mag > 0.12) {
@@ -106,7 +107,8 @@ function iaHeroi(b, dt) {
     b.acao = 'andar';
   } else {
     b.velAlvo = 0; b.acao = 'parado';
-    if (b.alvo && (b.ataqueF > 0 || b.chuteF > 0)) b.rumoAlvo = Math.atan2(b.alvo.raiz.x - b.raiz.x, b.alvo.raiz.z - b.raiz.z);
+    if (primeiraPessoa) b.rumoAlvo = fpYaw;   // o corpo vira para onde você olha
+    else if (b.alvo && (b.ataqueF > 0 || b.chuteF > 0)) b.rumoAlvo = Math.atan2(b.alvo.raiz.x - b.raiz.x, b.alvo.raiz.z - b.raiz.z);
   }
   atualizarAtaque(b, dt);
   atualizarChute(b, dt);
@@ -115,7 +117,8 @@ function heroiAtaca(pesado) {
   const h = jogador;
   if (!h || !emCombate(h) || h.estado !== 'ativo' || h.ataqueF > 0) return;
   if (h.semArma) { chutar(h); return; }
-  if (h.alvo) h.rumoAlvo = Math.atan2(h.alvo.raiz.x - h.raiz.x, h.alvo.raiz.z - h.raiz.z);
+  if (primeiraPessoa) h.rumoAlvo = fpYaw;
+  else if (h.alvo) h.rumoAlvo = Math.atan2(h.alvo.raiz.x - h.raiz.x, h.alvo.raiz.z - h.raiz.z);
   h.golpePesado = !!pesado;
   h.ataqueF = 0.001;
   som('vento', pesado ? 1 : 0.7);

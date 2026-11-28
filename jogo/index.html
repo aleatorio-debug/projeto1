@@ -171,6 +171,12 @@
   @keyframes pulsa { from { transform: scale(1); } to { transform: scale(1.08); } }
   .acao:disabled { opacity: .45; }
   @media (prefers-reduced-motion: reduce) { .acao.destaque { animation: none; } }
+  .mira { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; display: none; }
+  .mira::before, .mira::after { content: ""; position: absolute; background: rgba(253,247,234,.85); box-shadow: 0 0 2px rgba(0,0,0,.8); }
+  .mira::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  .mira::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  body.primeira-pessoa.modo-batalha .mira { display: block; }
+  #btnVista[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 </style>
 
 <canvas id="cena" aria-label="Campo de batalha visto de cima da muralha"></canvas>
@@ -186,6 +192,7 @@
   </div>
   <div class="pontos"><span id="txtPontos">0</span><span class="combo" id="txtCombo"></span></div>
   <div class="direita">
+    <button class="icone" id="btnVista" type="button" aria-label="Primeira pessoa" aria-pressed="false" title="Câmera (V)">1P</button>
     <button class="icone" id="btnSom" type="button" aria-label="Som ligado" title="Som">♪</button>
     <button class="icone" id="btnPausa" type="button" aria-label="Pausar" title="Pausar">II</button>
   </div>
@@ -231,6 +238,7 @@
   </div>
 </div>
 
+<div class="mira" aria-hidden="true"></div>
 <div class="dano" id="vinheta"></div>
 <div class="aviso" id="aviso"></div>
 <div class="estalo" id="estalo"></div>
@@ -2629,6 +2637,7 @@ function iniciarPartida(modo) {
     jogador.carencia = 1e9; jogador.raizFixa = POS_JOGADOR;
   }
   $('telaInicio').hidden = true; $('telaFim').hidden = true; $('telaPausa').hidden = true;
+  fpYaw = jogador ? jogador.rumo : 0; fpYawMuralha = 0; fpPitch = modo === 'batalha' ? -0.12 : -0.2; fpIniciada = false;
   redimensionar();
   for (const k in ultimo) delete ultimo[k];
   atualizarHud();
@@ -2655,7 +2664,7 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (jogo.estado !== 'jogando') return;
   iniciarAudio();
-  if (jogo.modo === 'batalha') { toqueBatalha(e); return; }
+  if (jogo.modo === 'batalha') { inicioToque(e); return; }
   const info = mirarTela(e.clientX, e.clientY);
   if (jogo.armaChuva) { chuvaDeFlechas(info.ponto); jogo.armaChuva = false; jogo.chuva = 0; atualizarHud(); return; }
   disparar(info);
@@ -2694,6 +2703,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && jog
 
 // ---------- Câmera ----------
 const camBase = new T.Vector3(), camAlvo = new T.Vector3();
+let primeiraPessoa = false;
 function redimensionar() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
@@ -2705,6 +2715,7 @@ function redimensionar() {
     camBase.set(retrato ? -0.6 : -1.4, PASSARELA + (retrato ? 6.0 : 5.0), retrato ? -4.2 : -4.4);
     camAlvo.set(0, 0, retrato ? 15.5 : 19);
   }
+  if (primeiraPessoa && jogo.estado !== 'menu') camera.fov = retrato ? 74 : 66;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', redimensionar);
@@ -2774,7 +2785,8 @@ function passo(dtReal) {
   luzExplosao.intensity *= Math.exp(-dtReal * 7);
   portaoBalanco *= Math.exp(-dtReal * 6);
   if (portaoMesh && jogo.portao > 0) portaoMesh.rotation.z = Math.sin(tempoTotal * 45) * portaoBalanco * 0.12;
-  if (jogo.modo === 'batalha' && jogador && jogo.estado !== 'menu') cameraBatalha(dtReal);
+  if (primeiraPessoa && jogador && jogo.estado !== 'menu') cameraPrimeiraPessoa(dtReal);
+  else if (jogo.modo === 'batalha' && jogador && jogo.estado !== 'menu') cameraBatalha(dtReal);
   else {
     camera.position.copy(camBase);
     if (jogador) camera.position.x += Math.sin(jogo.miraYaw || 0) * 1.2;
@@ -2891,6 +2903,7 @@ function acharCaido(b) {
 function iaHeroi(b, dt) {
   const t = entrada.teclas;
   let ix = entrada.x + (t.a ? 1 : 0) - (t.d ? 1 : 0), iz = entrada.z + (t.w ? 1 : 0) - (t.s ? 1 : 0);
+  if (primeiraPessoa) { const c = Math.cos(fpYaw), s = Math.sin(fpYaw), wx = ix * c + iz * s, wz = -ix * s + iz * c; ix = wx; iz = wz; }
   const mag = Math.min(1, Math.hypot(ix, iz));
   b.alvo = alvoDoHeroi(b);
   if (mag > 0.12) {
@@ -2899,7 +2912,8 @@ function iaHeroi(b, dt) {
     b.acao = 'andar';
   } else {
     b.velAlvo = 0; b.acao = 'parado';
-    if (b.alvo && (b.ataqueF > 0 || b.chuteF > 0)) b.rumoAlvo = Math.atan2(b.alvo.raiz.x - b.raiz.x, b.alvo.raiz.z - b.raiz.z);
+    if (primeiraPessoa) b.rumoAlvo = fpYaw;   // o corpo vira para onde você olha
+    else if (b.alvo && (b.ataqueF > 0 || b.chuteF > 0)) b.rumoAlvo = Math.atan2(b.alvo.raiz.x - b.raiz.x, b.alvo.raiz.z - b.raiz.z);
   }
   atualizarAtaque(b, dt);
   atualizarChute(b, dt);
@@ -2908,7 +2922,8 @@ function heroiAtaca(pesado) {
   const h = jogador;
   if (!h || !emCombate(h) || h.estado !== 'ativo' || h.ataqueF > 0) return;
   if (h.semArma) { chutar(h); return; }
-  if (h.alvo) h.rumoAlvo = Math.atan2(h.alvo.raiz.x - h.raiz.x, h.alvo.raiz.z - h.raiz.z);
+  if (primeiraPessoa) h.rumoAlvo = fpYaw;
+  else if (h.alvo) h.rumoAlvo = Math.atan2(h.alvo.raiz.x - h.raiz.x, h.alvo.raiz.z - h.raiz.z);
   h.golpePesado = !!pesado;
   h.ataqueF = 0.001;
   som('vento', pesado ? 1 : 0.7);
@@ -3072,6 +3087,78 @@ function cameraBatalha(dt) {
 }
 
 // =====================================================================
+//  PRIMEIRA PESSOA: câmera nos olhos do herói (Batalha) ou do arqueiro (Muralha)
+//  Batalha: arrastar na tela vira a visão, toque rápido ataca, joystick anda para onde se olha
+// =====================================================================
+let fpYaw = 0, fpPitch = -0.12, fpIniciada = false, fpYawMuralha = 0;
+const fpPos = new T.Vector3(), _fpFrente = new T.Vector3(), _fpOlhar = new T.Vector3();
+const btnVista = $('btnVista');
+function lerVista() { try { return localStorage.getItem('arqueiro-vista') === '1'; } catch (e) { return false; } }
+function definirVista(sim) {
+  primeiraPessoa = sim;
+  try { localStorage.setItem('arqueiro-vista', sim ? '1' : '0'); } catch (e) { /* sem armazenamento */ }
+  document.body.classList.toggle('primeira-pessoa', sim);
+  btnVista.textContent = sim ? '3P' : '1P';
+  btnVista.setAttribute('aria-label', sim ? 'Voltar para a câmera de fora' : 'Primeira pessoa');
+  btnVista.setAttribute('aria-pressed', String(sim));
+  fpIniciada = false;
+  if (jogador) { fpYaw = jogador.rumo; fpYawMuralha = jogo.miraYaw || 0; }
+  fpPitch = jogo.modo === 'batalha' ? -0.12 : -0.2;
+  camIniciada = false;
+  redimensionar();
+}
+btnVista.addEventListener('click', () => definirVista(!primeiraPessoa));
+
+function cameraPrimeiraPessoa(dt) {
+  const h = jogador, cab = h.pts[P.head];
+  if (!fpIniciada) { fpPos.copy(cab); fpIniciada = true; }
+  fpPos.lerp(cab, 1 - Math.exp(-dt * 14));       // suaviza o balanço da cabeça do ragdoll
+  let yaw;
+  if (jogo.modo === 'batalha') yaw = fpYaw;
+  else { fpYawMuralha += angDif(fpYawMuralha, jogo.miraYaw || 0) * (1 - Math.exp(-dt * 6)); yaw = fpYawMuralha; }
+  const pitch = fpPitch;
+  _fpFrente.set(Math.sin(yaw), 0, Math.cos(yaw));
+  camera.position.copy(fpPos).addScaledVector(_fpFrente, 0.2 * h.k);
+  camera.position.y += 0.04 * h.k;
+  // arqueiro: olho à direita do arco, para o arco não tapar a mira
+  if (jogo.modo !== 'batalha') camera.position.addScaledVector(_fpOlhar.set(-Math.cos(yaw), 0, Math.sin(yaw)), 0.2 * h.k);
+  _fpOlhar.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).add(camera.position);
+  camera.lookAt(_fpOlhar);
+}
+
+// toque na tela da Batalha: arrastar = olhar (em primeira pessoa); toque rápido = atacar
+const toque = { id: null, x: 0, y: 0, ux: 0, uy: 0, t: 0, moveu: false };
+function inicioToque(e) {
+  toque.id = e.pointerId; toque.x = toque.ux = e.clientX; toque.y = toque.uy = e.clientY;
+  toque.t = performance.now(); toque.moveu = false;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* sem captura */ }
+}
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== toque.id) return;
+  if (!toque.moveu && Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 10) toque.moveu = true;
+  if (toque.moveu && primeiraPessoa && jogo.modo === 'batalha') {
+    const s = 5.2 / Math.max(320, Math.min(window.innerWidth, window.innerHeight));
+    fpYaw -= (e.clientX - toque.ux) * s;
+    fpPitch = clamp(fpPitch - (e.clientY - toque.uy) * s, -1.0, 0.55);
+  }
+  toque.ux = e.clientX; toque.uy = e.clientY;
+});
+const fimToque = e => {
+  if (e.pointerId !== toque.id) return;
+  toque.id = null;
+  if (e.type === 'pointerup' && !toque.moveu && performance.now() - toque.t < 450 && jogo.estado === 'jogando' && jogo.modo === 'batalha') toqueBatalha();
+};
+canvas.addEventListener('pointerup', fimToque);
+canvas.addEventListener('pointercancel', fimToque);
+window.addEventListener('keydown', e => { if ((e.key === 'v' || e.key === 'V') && jogo.estado !== 'menu') definirVista(!primeiraPessoa); });
+// setas de olhar no teclado (primeira pessoa): Q/E viram
+window.addEventListener('keydown', e => {
+  if (!primeiraPessoa || jogo.modo !== 'batalha') return;
+  if (e.key === 'q' || e.key === 'Q') fpYaw += 0.25;
+  if (e.key === 'e' && !jogo.alvoExecucao) fpYaw -= 0.25;
+});
+
+// =====================================================================
 //  INÍCIO: carrega os modelos prontos, monta o cenário do menu e liga tudo
 // =====================================================================
 // Para testes automáticos
@@ -3086,10 +3173,11 @@ window.arqueiro = {
   cortar: (b, nome) => cortarMembro(b, nome, 'jogador'),
   fim: motivo => fimDeJogo(motivo),
   chuva: (x, z) => chuvaDeFlechas(new T.Vector3(x, alturaCampo(x, z), z)),
+  vista: sim => definirVista(sim),
   atacar: pesado => heroiAtaca(pesado), chutar: () => heroiChuta(), finalizar: () => heroiFinaliza(), recrutar: t => recrutar(t, false), ordem: o => darOrdem(o)
 };
 
-redimensionar();
+definirVista(lerVista());
 gerarTerreno();
 $('txtRecorde').textContent = textoRecorde();
 const botoesModo = Array.from(document.querySelectorAll('[data-modo]'));

@@ -14,10 +14,11 @@ window.arqueiro = {
   cortar: (b, nome) => cortarMembro(b, nome, 'jogador'),
   fim: motivo => fimDeJogo(motivo),
   chuva: (x, z) => chuvaDeFlechas(new T.Vector3(x, alturaCampo(x, z), z)),
+  vista: sim => definirVista(sim),
   atacar: pesado => heroiAtaca(pesado), chutar: () => heroiChuta(), finalizar: () => heroiFinaliza(), recrutar: t => recrutar(t, false), ordem: o => darOrdem(o)
 };
 
-redimensionar();
+definirVista(lerVista());
 gerarTerreno();
 $('txtRecorde').textContent = textoRecorde();
 const botoesModo = Array.from(document.querySelectorAll('[data-modo]'));

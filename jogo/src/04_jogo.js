@@ -518,6 +518,7 @@ function iniciarPartida(modo) {
     jogador.carencia = 1e9; jogador.raizFixa = POS_JOGADOR;
   }
   $('telaInicio').hidden = true; $('telaFim').hidden = true; $('telaPausa').hidden = true;
+  fpYaw = jogador ? jogador.rumo : 0; fpYawMuralha = 0; fpPitch = modo === 'batalha' ? -0.12 : -0.2; fpIniciada = false;
   redimensionar();
   for (const k in ultimo) delete ultimo[k];
   atualizarHud();
@@ -544,7 +545,7 @@ canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (jogo.estado !== 'jogando') return;
   iniciarAudio();
-  if (jogo.modo === 'batalha') { toqueBatalha(e); return; }
+  if (jogo.modo === 'batalha') { inicioToque(e); return; }
   const info = mirarTela(e.clientX, e.clientY);
   if (jogo.armaChuva) { chuvaDeFlechas(info.ponto); jogo.armaChuva = false; jogo.chuva = 0; atualizarHud(); return; }
   disparar(info);
@@ -583,6 +584,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && jog
 
 // ---------- Câmera ----------
 const camBase = new T.Vector3(), camAlvo = new T.Vector3();
+let primeiraPessoa = false;
 function redimensionar() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
@@ -594,6 +596,7 @@ function redimensionar() {
     camBase.set(retrato ? -0.6 : -1.4, PASSARELA + (retrato ? 6.0 : 5.0), retrato ? -4.2 : -4.4);
     camAlvo.set(0, 0, retrato ? 15.5 : 19);
   }
+  if (primeiraPessoa && jogo.estado !== 'menu') camera.fov = retrato ? 74 : 66;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', redimensionar);
@@ -663,7 +666,8 @@ function passo(dtReal) {
   luzExplosao.intensity *= Math.exp(-dtReal * 7);
   portaoBalanco *= Math.exp(-dtReal * 6);
   if (portaoMesh && jogo.portao > 0) portaoMesh.rotation.z = Math.sin(tempoTotal * 45) * portaoBalanco * 0.12;
-  if (jogo.modo === 'batalha' && jogador && jogo.estado !== 'menu') cameraBatalha(dtReal);
+  if (primeiraPessoa && jogador && jogo.estado !== 'menu') cameraPrimeiraPessoa(dtReal);
+  else if (jogo.modo === 'batalha' && jogador && jogo.estado !== 'menu') cameraBatalha(dtReal);
   else {
     camera.position.copy(camBase);
     if (jogador) camera.position.x += Math.sin(jogo.miraYaw || 0) * 1.2;

@@ -171,6 +171,12 @@
   @keyframes pulsa { from { transform: scale(1); } to { transform: scale(1.08); } }
   .acao:disabled { opacity: .45; }
   @media (prefers-reduced-motion: reduce) { .acao.destaque { animation: none; } }
+  .mira { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; display: none; }
+  .mira::before, .mira::after { content: ""; position: absolute; background: rgba(253,247,234,.85); box-shadow: 0 0 2px rgba(0,0,0,.8); }
+  .mira::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  .mira::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  body.primeira-pessoa.modo-batalha .mira { display: block; }
+  #btnVista[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 </style>
 
 <canvas id="cena" aria-label="Campo de batalha visto de cima da muralha"></canvas>
@@ -186,6 +192,7 @@
   </div>
   <div class="pontos"><span id="txtPontos">0</span><span class="combo" id="txtCombo"></span></div>
   <div class="direita">
+    <button class="icone" id="btnVista" type="button" aria-label="Primeira pessoa" aria-pressed="false" title="Câmera (V)">1P</button>
     <button class="icone" id="btnSom" type="button" aria-label="Som ligado" title="Som">♪</button>
     <button class="icone" id="btnPausa" type="button" aria-label="Pausar" title="Pausar">II</button>
   </div>
@@ -231,6 +238,7 @@
   </div>
 </div>
 
+<div class="mira" aria-hidden="true"></div>
 <div class="dano" id="vinheta"></div>
 <div class="aviso" id="aviso"></div>
 <div class="estalo" id="estalo"></div>
