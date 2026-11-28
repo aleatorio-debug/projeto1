@@ -1,0 +1,223 @@
+<title>Arqueiro da Muralha</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@500;700&display=swap">
+<style>
+  /* Layout: jogo em tela cheia; placar no topo, flechas na base, telas de início/fim por cima.
+     Visual único de propósito (céu claro + painéis escuros), igual nos temas claro e escuro. */
+  :root {
+    --sky-top: #7fb8e6;
+    --sky-mid: #cfe6f5;
+    --sky-low: #f3e7cf;
+    --ink: #fdf7ea;
+    --ink-dim: #d9cfb8;
+    --panel: rgba(28, 22, 18, 0.62);
+    --panel-solid: #221b16;
+    --line: rgba(253, 247, 234, 0.18);
+    --gold: #f2b544;
+    --blood: #d8402f;
+    --wood: #b5793f;
+    --heal: #6fcf7a;
+    --font-display: "Cinzel", "Georgia", serif;
+    --font-body: "Inter", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 46%, var(--sky-low) 62%, #d9d2b4 100%);
+    background-color: var(--sky-mid);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+  #cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* Placar */
+  .hud {
+    position: fixed; left: 0; right: 0; top: 0;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px;
+    pointer-events: none;
+  }
+  .hud > * { pointer-events: auto; }
+  .bloco { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .onda { font: 700 13px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+  .barra { width: min(150px, 34vw); height: 9px; border-radius: 6px; background: rgba(0,0,0,.45); overflow: hidden; border: 1px solid var(--line); }
+  .barra i { display: block; height: 100%; width: 100%; background: var(--wood); transition: width .2s; }
+  .rot { font-size: 11px; color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.6); display: flex; gap: 6px; align-items: center; }
+  .coracoes { letter-spacing: 1px; color: var(--blood); font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .pontos { text-align: center; font: 900 26px/1 var(--font-display); color: var(--ink); text-shadow: 0 2px 4px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; }
+  .combo { display: block; font: 700 12px/1.4 var(--font-body); color: var(--gold); min-height: 17px; }
+  .direita { display: flex; justify-content: flex-end; gap: 6px; }
+  .icone {
+    width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font: 700 15px/1 var(--font-body);
+    display: grid; place-items: center; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .icone:focus-visible, .flecha:focus-visible, .botao:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* Seletor de flechas */
+  .arsenal {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .flecha {
+    pointer-events: auto;
+    min-width: 72px; padding: 8px 10px 7px; border-radius: 14px;
+    border: 1.5px solid var(--line); background: var(--panel); color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    font: 700 12px/1 var(--font-body);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    position: relative; overflow: hidden;
+  }
+  .flecha small { font: 500 10px/1 var(--font-body); color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .flecha[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .flecha:disabled { opacity: .45; }
+  .flecha .carga { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--gold); transition: width .25s; }
+  .flecha svg { width: 22px; height: 16px; }
+
+  /* Mensagens no meio da tela */
+  .aviso {
+    position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%);
+    font: 900 clamp(22px, 7vw, 40px)/1.1 var(--font-display); color: var(--ink); text-align: center;
+    text-shadow: 0 3px 8px rgba(0,0,0,.6); pointer-events: none; white-space: nowrap;
+    opacity: 0; transition: opacity .25s, transform .25s;
+  }
+  .aviso.ver { opacity: 1; transform: translate(-50%, -58%); }
+  .aviso small { display: block; font: 700 14px/1.6 var(--font-body); color: var(--ink); letter-spacing: .02em; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 0 10px rgba(0,0,0,.45); }
+  .estalo {
+    position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%) scale(.8);
+    font: 900 clamp(18px, 5.5vw, 28px)/1 var(--font-display); color: var(--gold);
+    text-shadow: 0 2px 6px rgba(0,0,0,.65); pointer-events: none; opacity: 0; white-space: nowrap;
+  }
+  .estalo.ver { animation: estalo .9s ease-out forwards; }
+  @keyframes estalo { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.6); } 15% { opacity: 1; transform: translate(-50%,-50%) scale(1.08); } 70% { opacity: 1; transform: translate(-50%,-62%) scale(1); } 100% { opacity: 0; transform: translate(-50%,-80%) scale(1); } }
+  .dano { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .0); transition: box-shadow .35s; }
+  .dano.ver { box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .55); transition: none; }
+
+  /* Telas de início, pausa e fim */
+  .tela {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: radial-gradient(ellipse at 50% 40%, rgba(20,15,12,.35), rgba(20,15,12,.78));
+  }
+  .cartao {
+    width: min(420px, 100%); box-sizing: border-box; padding: 26px 22px 22px;
+    background: rgba(28, 22, 18, .88); border: 1px solid var(--line); border-radius: 20px;
+    text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.45);
+  }
+  .cartao h1 { margin: 0 0 4px; font: 900 clamp(28px, 8.5vw, 40px)/1.05 var(--font-display); color: var(--gold); text-wrap: balance; letter-spacing: .01em; }
+  .cartao h2 { margin: 0 0 6px; font: 900 28px/1.1 var(--font-display); color: var(--ink); }
+  .cartao p { margin: 0 0 14px; color: var(--ink-dim); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+  .regras { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 8px; text-align: left; font-size: 13.5px; color: var(--ink); }
+  .regras li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; line-height: 1.4; }
+  .regras b { color: var(--gold); font-weight: 700; }
+  .regras span.n { color: var(--gold); font: 900 14px/1.4 var(--font-display); }
+  .botao {
+    width: 100%; padding: 14px 16px; border-radius: 14px; border: 0; cursor: pointer;
+    background: var(--gold); color: #2a1d0c; font: 900 17px/1 var(--font-display); letter-spacing: .04em;
+  }
+  .botao.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 10px; font: 700 14px/1 var(--font-body); }
+  .recorde { margin-top: 12px; font-size: 12.5px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .placar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 18px; }
+  .placar div { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 12px; padding: 10px 4px; }
+  .placar b { display: block; font: 900 22px/1.1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .placar span { font-size: 11px; color: var(--ink-dim); }
+  .creditos { margin-top: 12px; font-size: 11px; color: var(--ink-dim); opacity: .8; }
+  .carregando { font: 700 13px/1 var(--font-body); color: var(--ink-dim); margin-top: 10px; min-height: 13px; }
+</style>
+
+<canvas id="cena" aria-label="Campo de batalha visto de cima da muralha"></canvas>
+
+<div class="hud">
+  <div class="bloco">
+    <span class="onda" id="txtOnda">Onda 1</span>
+    <span class="rot">Barricada</span>
+    <span class="barra" aria-hidden="true"><i id="barraPortao"></i></span>
+    <span class="coracoes" id="coracoes" aria-label="Vida do arqueiro">♥♥♥♥♥</span>
+  </div>
+  <div class="pontos"><span id="txtPontos">0</span><span class="combo" id="txtCombo"></span></div>
+  <div class="direita">
+    <button class="icone" id="btnSom" type="button" aria-label="Som ligado" title="Som">♪</button>
+    <button class="icone" id="btnPausa" type="button" aria-label="Pausar" title="Pausar">II</button>
+  </div>
+</div>
+
+<div class="arsenal" role="group" aria-label="Tipo de flecha">
+  <button class="flecha" type="button" data-flecha="normal" aria-pressed="true">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 8h15M14 4l5 4-5 4M2 5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Flecha<small>∞</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="tripla" aria-pressed="false">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 3h13M2 8h15M2 13h13M13 1l3 2-3 2M15 6l3 2-3 2M13 11l3 2-3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Tripla<small id="qtdTripla">×3</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="explosiva" aria-pressed="false">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 8h11M2 5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="17" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M17 2.5v-1M21.5 4l1-1M21.5 12l1 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    Explosiva<small id="qtdExplosiva">×2</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="chuva" aria-pressed="false" disabled>
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M5 1v9M11 3v10M17 1v9M3 8l2 3 2-3M9 11l2 3 2-3M15 8l2 3 2-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Chuva<small id="qtdChuva">0/8</small><span class="carga" id="cargaChuva"></span>
+  </button>
+</div>
+
+<div class="dano" id="vinheta"></div>
+<div class="aviso" id="aviso"></div>
+<div class="estalo" id="estalo"></div>
+
+<div class="tela" id="telaInicio">
+  <div class="cartao">
+    <h1>Arqueiro da Muralha</h1>
+    <p>Os invasores marcham contra a barricada. Você é o último arqueiro de pé.</p>
+    <ul class="regras">
+      <li><span class="n">1</span><span><b>Toque no campo</b> para atirar. Mire à frente de quem está correndo.</span></li>
+      <li><span class="n">2</span><span><b>Na cabeça</b> mata na hora. Braços e pernas podem ser arrancados.</span></li>
+      <li><span class="n">3</span><span>Escudeiros bloqueiam de frente, arqueiros atiram em você e brutamontes aguentam mais.</span></li>
+      <li><span class="n">4</span><span>Use a <b>tripla</b>, a <b>explosiva</b> e, a cada 8 abates, a <b>chuva de flechas</b>.</span></li>
+    </ul>
+    <button class="botao" id="btnComecar" type="button" disabled>Carregando…</button>
+    <div class="carregando" id="txtCarregando">Baixando o castelo…</div>
+    <div class="recorde" id="txtRecorde"></div>
+    <div class="creditos">Modelos 3D: Kenney (CC0) · Corpos com física de ragdoll</div>
+  </div>
+</div>
+
+<div class="tela" id="telaPausa" hidden>
+  <div class="cartao">
+    <h2>Pausado</h2>
+    <p>A batalha espera por você.</p>
+    <button class="botao" id="btnVoltar" type="button">Continuar</button>
+    <button class="botao sec" id="btnReiniciar" type="button">Recomeçar</button>
+  </div>
+</div>
+
+<div class="tela" id="telaFim" hidden>
+  <div class="cartao">
+    <h2 id="txtFimTitulo">A barricada caiu</h2>
+    <p id="txtFimSub">Os invasores passaram.</p>
+    <div class="placar">
+      <div><b id="fimPontos">0</b><span>pontos</span></div>
+      <div><b id="fimOnda">1</b><span>onda</span></div>
+      <div><b id="fimAbates">0</b><span>abates</span></div>
+    </div>
+    <button class="botao" id="btnDeNovo" type="button">Jogar de novo</button>
+    <div class="recorde" id="txtRecordeFim"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
