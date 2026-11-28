@@ -1,0 +1,204 @@
+<title>Corpo Humanoide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&family=Inter:wght@400&display=swap">
+<style>
+  /* Layout: uma tela só, o corpo no centro, nada mais além de um rótulo discreto */
+  :root {
+    --bg: #e9ebef;
+    --bg-deep: #d6dae1;
+    --fg: #2b2f36;
+    --muted: #6b717c;
+    --skin: #c9ccd2;
+    --font-display: "Space Grotesk", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1e23; --bg-deep: #121418; --fg: #e3e6eb; --muted: #8d939d; --skin: #b9bdc4;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1e23; --bg-deep: #121418; --fg: #e3e6eb; --muted: #8d939d; --skin: #b9bdc4;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 40%, var(--bg) 0%, var(--bg-deep) 100%);
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+  }
+  #cena { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #cena:active { cursor: grabbing; }
+  .rotulo {
+    position: fixed;
+    left: max(16px, env(safe-area-inset-left, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    display: flex; flex-direction: column; gap: 2px;
+    pointer-events: none;
+  }
+  .rotulo b { font-family: var(--font-display); font-weight: 500; font-size: 15px; letter-spacing: 0.01em; }
+  .rotulo span { font-size: 12px; color: var(--muted); }
+</style>
+
+<canvas id="cena" aria-label="Corpo humanoide em pé, parado"></canvas>
+<div class="rotulo">
+  <b>Corpo humanoide</b>
+  <span>Arraste para girar</span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  const canvas = document.getElementById('cena');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  const alvo = new THREE.Vector3(0, 0.92, 0);
+
+  // Luz
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.75));
+  const sol = new THREE.DirectionalLight(0xffffff, 0.85);
+  sol.position.set(1.6, 3.2, 2.2);
+  sol.castShadow = true;
+  sol.shadow.mapSize.set(1024, 1024);
+  sol.shadow.camera.left = -1.2; sol.shadow.camera.right = 1.2;
+  sol.shadow.camera.top = 2.2; sol.shadow.camera.bottom = -0.4;
+  sol.shadow.radius = 4;
+  scene.add(sol);
+  const contra = new THREE.DirectionalLight(0xffffff, 0.3);
+  contra.position.set(-2, 1.5, -2);
+  scene.add(contra);
+
+  // Chão: só a sombra
+  const chao = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity: 0.18 }));
+  chao.rotation.x = -Math.PI / 2;
+  chao.receiveShadow = true;
+  scene.add(chao);
+
+  const corSkin = getComputedStyle(document.documentElement).getPropertyValue('--skin').trim() || '#c9ccd2';
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(corSkin), roughness: 0.62, metalness: 0.0 });
+
+  const corpo = new THREE.Group();
+  scene.add(corpo);
+
+  function malha(geo) {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true; m.receiveShadow = true;
+    corpo.add(m);
+    return m;
+  }
+  function esfera(p, r, escala) {
+    const m = malha(new THREE.SphereGeometry(r, 32, 20));
+    m.position.copy(p);
+    if (escala) m.scale.set(escala[0], escala[1], escala[2]);
+    return m;
+  }
+  // Segmento afunilado entre dois pontos, com juntas arredondadas nas pontas
+  function segmento(a, b, ra, rb) {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    const m = malha(new THREE.CylinderGeometry(rb, ra, len, 28, 1, true));
+    m.position.copy(a).addScaledVector(dir, 0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    esfera(a, ra);
+    esfera(b, rb);
+  }
+  const v = (x, y, z) => new THREE.Vector3(x, y, z || 0);
+
+  // Tronco (perfil girado, achatado na profundidade)
+  const perfil = [
+    [0.000, 0.86], [0.120, 0.87], [0.155, 0.92], [0.160, 0.99], [0.140, 1.07],
+    [0.128, 1.12], [0.142, 1.21], [0.165, 1.31], [0.172, 1.38], [0.150, 1.44],
+    [0.090, 1.475], [0.050, 1.485], [0.000, 1.49]
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const tronco = malha(new THREE.LatheGeometry(perfil, 48));
+  tronco.scale.set(1, 1, 0.62);
+
+  // Pescoço e cabeça
+  segmento(v(0, 1.46), v(0, 1.56), 0.048, 0.044);
+  esfera(v(0, 1.655, 0.005), 0.105, [0.92, 1.18, 1.02]);
+  esfera(v(0, 1.585, 0.045), 0.06, [1.1, 0.8, 0.9]); // mandíbula
+
+  // Braços (relaxados ao lado do corpo)
+  for (const s of [-1, 1]) {
+    const ombro = v(0.19 * s, 1.40);
+    const cotovelo = v(0.225 * s, 1.12, -0.01);
+    const pulso = v(0.24 * s, 0.875, 0.02);
+    esfera(v(0.17 * s, 1.41), 0.062, [1.15, 0.9, 1]); // deltoide
+    segmento(ombro, cotovelo, 0.048, 0.038);
+    segmento(cotovelo, pulso, 0.037, 0.028);
+    esfera(v(0.245 * s, 0.81, 0.025), 0.04, [0.65, 1.55, 1.05]); // mão
+  }
+
+  // Pernas
+  for (const s of [-1, 1]) {
+    const quadril = v(0.095 * s, 0.90);
+    const joelho = v(0.09 * s, 0.50, 0.005);
+    const tornozelo = v(0.085 * s, 0.085, -0.01);
+    segmento(quadril, joelho, 0.075, 0.050);
+    segmento(joelho, tornozelo, 0.048, 0.032);
+    esfera(v(0.085 * s, 0.04, 0.05), 0.045, [0.85, 0.75, 2.4]); // pé
+  }
+
+  // Câmera orbitando com arraste
+  let azimute = 0.35, elevacao = 0.08, dist = 4.2;
+  function posCamera() {
+    camera.position.set(
+      alvo.x + dist * Math.sin(azimute) * Math.cos(elevacao),
+      alvo.y + dist * Math.sin(elevacao),
+      alvo.z + dist * Math.cos(azimute) * Math.cos(elevacao)
+    );
+    camera.lookAt(alvo);
+  }
+
+  let arrastando = false, ux = 0, uy = 0;
+  canvas.addEventListener('pointerdown', e => { arrastando = true; ux = e.clientX; uy = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (!arrastando) return;
+    azimute -= (e.clientX - ux) * 0.008;
+    elevacao = Math.max(-0.2, Math.min(0.9, elevacao + (e.clientY - uy) * 0.005));
+    ux = e.clientX; uy = e.clientY;
+    desenhar();
+  });
+  const soltar = () => { arrastando = false; };
+  canvas.addEventListener('pointerup', soltar);
+  canvas.addEventListener('pointercancel', soltar);
+
+  function redimensionar() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // Em telas estreitas, afasta a câmera para o corpo inteiro caber
+    dist = camera.aspect < 0.75 ? 4.2 / Math.max(camera.aspect / 0.75, 0.55) : 4.2;
+    camera.updateProjectionMatrix();
+    desenhar();
+  }
+
+  function desenhar() {
+    posCamera();
+    renderer.render(scene, camera);
+  }
+
+  // Acompanha a troca de tema
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function atualizarCor() {
+    const c = getComputedStyle(document.documentElement).getPropertyValue('--skin').trim();
+    if (c) { mat.color.set(c); desenhar(); }
+  }
+  if (mq.addEventListener) mq.addEventListener('change', atualizarCor);
+  new MutationObserver(atualizarCor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  window.addEventListener('resize', redimensionar);
+  redimensionar();
+})();
+</script>
