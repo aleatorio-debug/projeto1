@@ -3,13 +3,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&family=Inter:wght@400;500&display=swap">
 <style>
-  /* Layout: uma tela só, o corpo no centro, animações na barra de baixo */
+  /* Layout: tela cheia com o terreno; rótulo e moleza no topo, ações na barra de baixo */
   :root {
     --bg: #e9ebef;
     --bg-deep: #d6dae1;
     --fg: #2b2f36;
     --muted: #6b717c;
     --skin: #c9ccd2;
+    --ground: #a9b1bd;
     --bone: #d9480f;
     --panel: rgba(255, 255, 255, 0.72);
     --panel-line: rgba(43, 47, 54, 0.14);
@@ -18,13 +19,13 @@
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #1b1e23; --bg-deep: #121418; --fg: #e3e6eb; --muted: #8d939d; --skin: #b9bdc4;
+      --bg: #1b1e23; --bg-deep: #121418; --fg: #e3e6eb; --muted: #8d939d; --skin: #b9bdc4; --ground: #3a414c;
       --bone: #ff8a4c; --panel: rgba(30, 33, 39, 0.78); --panel-line: rgba(227, 230, 235, 0.14);
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #1b1e23; --bg-deep: #121418; --fg: #e3e6eb; --muted: #8d939d; --skin: #b9bdc4;
+    --bg: #1b1e23; --bg-deep: #121418; --fg: #e3e6eb; --muted: #8d939d; --skin: #b9bdc4; --ground: #3a414c;
     --bone: #ff8a4c; --panel: rgba(30, 33, 39, 0.78); --panel-line: rgba(227, 230, 235, 0.14);
     color-scheme: dark;
   }
@@ -51,6 +52,7 @@
   .rotulo { display: flex; flex-direction: column; gap: 2px; min-width: 0; pointer-events: none; }
   .rotulo b { font-family: var(--font-display); font-weight: 500; font-size: 15px; letter-spacing: 0.01em; }
   .rotulo span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .direita { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   .animacoes {
     position: fixed;
     left: 0; right: 0;
@@ -76,31 +78,40 @@
   .chip:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
   .chip .ponto { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }
   .chip[aria-pressed="true"] .ponto { background: var(--bone); border-color: var(--bone); }
-  .chip.destaque, .chip.rag { border-color: var(--bone); }
+  .chip.destaque { border-color: var(--bone); }
+  label.chip { cursor: default; }
+  label.chip input { width: 92px; accent-color: var(--bone); margin: 0; }
+  label.chip output { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
   .divisor { width: 1px; align-self: stretch; background: var(--panel-line); margin: 2px 4px; }
 </style>
 
-<canvas id="cena" aria-label="Corpo humanoide em pé, parado, com esqueleto para animação"></canvas>
+<canvas id="cena" aria-label="Corpo humanoide mole com física de ragdoll sobre um terreno gerado ao acaso"></canvas>
 <div class="topo">
   <div class="rotulo">
     <b>Corpo humanoide</b>
-    <span id="info">Arraste para girar</span>
+    <span id="info">Carregando…</span>
   </div>
-  <button id="btnOssos" class="chip" type="button" aria-pressed="false"><span class="ponto"></span>Mostrar ossos</button>
+  <div class="direita">
+    <label class="chip" for="moleza">Moleza <input id="moleza" type="range" min="0" max="100" value="60"><output id="molezaValor" for="moleza">60</output></label>
+    <button id="btnOssos" class="chip" type="button" aria-pressed="false"><span class="ponto"></span>Mostrar ossos</button>
+  </div>
 </div>
-<nav class="animacoes" aria-label="Animações">
-  <button class="chip" type="button" data-anim="andar" aria-pressed="false"><span class="ponto"></span>Andar</button>
-  <button class="chip" type="button" data-anim="correr" aria-pressed="false"><span class="ponto"></span>Correr</button>
-  <button class="chip" type="button" data-anim="pular" aria-pressed="false"><span class="ponto"></span>Pular</button>
-  <button class="chip" type="button" data-anim="agachar" aria-pressed="false"><span class="ponto"></span>Agachar</button>
-  <button class="chip" type="button" data-anim="dancar" aria-pressed="false"><span class="ponto"></span>Dançar</button>
-  <button class="chip" type="button" data-anim="acenar" aria-pressed="false"><span class="ponto"></span>Acenar</button>
-  <button class="chip destaque" type="button" data-anim="aleatoria" aria-pressed="false"><span class="ponto"></span>Gerar aleatória</button>
-  <button class="chip" type="button" data-anim="parar">Parar</button>
+<nav class="animacoes" aria-label="Controles">
+  <button class="chip destaque" type="button" data-ctl="auto" aria-pressed="true"><span class="ponto"></span>Automático</button>
   <span class="divisor" aria-hidden="true"></span>
-  <button class="chip rag" type="button" data-rag="cair" aria-pressed="false"><span class="ponto"></span>Ragdoll</button>
-  <button class="chip rag" type="button" data-rag="empurrar">Empurrar</button>
-  <button class="chip rag" type="button" data-rag="levantar">Levantar</button>
+  <button class="chip" type="button" data-acao="parado" aria-pressed="false"><span class="ponto"></span>Parado</button>
+  <button class="chip" type="button" data-acao="andar" aria-pressed="false"><span class="ponto"></span>Andar</button>
+  <button class="chip" type="button" data-acao="correr" aria-pressed="false"><span class="ponto"></span>Correr</button>
+  <button class="chip" type="button" data-acao="pular" aria-pressed="false"><span class="ponto"></span>Pular</button>
+  <button class="chip" type="button" data-acao="agachar" aria-pressed="false"><span class="ponto"></span>Agachar</button>
+  <button class="chip" type="button" data-acao="dancar" aria-pressed="false"><span class="ponto"></span>Dançar</button>
+  <button class="chip" type="button" data-acao="acenar" aria-pressed="false"><span class="ponto"></span>Acenar</button>
+  <button class="chip" type="button" data-acao="aleatoria" aria-pressed="false"><span class="ponto"></span>Aleatória</button>
+  <span class="divisor" aria-hidden="true"></span>
+  <button class="chip" type="button" data-rag="cair" aria-pressed="false"><span class="ponto"></span>Ragdoll</button>
+  <button class="chip" type="button" data-rag="empurrar">Empurrar</button>
+  <span class="divisor" aria-hidden="true"></span>
+  <button class="chip destaque" type="button" data-ctl="terreno">Novo terreno</button>
 </nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -114,9 +125,10 @@
   renderer.outputEncoding = THREE.sRGBEncoding;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 120);
   const alvo = new THREE.Vector3(0, 0.92, 0);
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  scene.fog = new THREE.Fog(new THREE.Color(css('--bg') || '#e9ebef'), 14, 42);
 
   // Luz
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.75));
@@ -124,18 +136,84 @@
   sol.position.set(1.6, 3.2, 2.2);
   sol.castShadow = true;
   sol.shadow.mapSize.set(1024, 1024);
-  sol.shadow.camera.left = -1.2; sol.shadow.camera.right = 1.2;
-  sol.shadow.camera.top = 2.2; sol.shadow.camera.bottom = -0.4;
+  sol.shadow.camera.left = -2.5; sol.shadow.camera.right = 2.5;
+  sol.shadow.camera.top = 2.5; sol.shadow.camera.bottom = -2.5;
+  sol.shadow.camera.near = 0.5; sol.shadow.camera.far = 12;
+  sol.shadow.bias = -0.0008;
   scene.add(sol);
+  scene.add(sol.target);
   const contra = new THREE.DirectionalLight(0xffffff, 0.3);
   contra.position.set(-2, 1.5, -2);
   scene.add(contra);
 
-  // Chão: só a sombra
-  const chao = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.18 }));
-  chao.rotation.x = -Math.PI / 2;
-  chao.receiveShadow = true;
-  scene.add(chao);
+  // ---------- Terreno gerado ao acaso ----------
+  let semente = Math.random() * 1000;
+  const fract = x => x - Math.floor(x);
+  const hash = (i, j, o) => fract(Math.sin(i * 127.1 + j * 311.7 + semente * 74.7 + o * 19.3) * 43758.5453);
+  function ruido(x, z, o) {
+    const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
+    const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+    const a = hash(i, j, o), b = hash(i + 1, j, o), c = hash(i, j + 1, o), d = hash(i + 1, j + 1, o);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function fbm(x, z, n) {
+    let r = 0, a = 0.5, s = 0;
+    for (let o = 0; o < n; o++) { r += ruido(x, z, o) * a; s += a; a *= 0.5; x *= 2.03; z *= 2.03; }
+    return r / s;
+  }
+  const TIPOS = [
+    { nome: 'Colinas suaves', h: (x, z) => (fbm(x * 0.07, z * 0.07, 3) - 0.5) * 3.2 },
+    { nome: 'Ondulado', h: (x, z) => (fbm(x * 0.06, z * 0.06, 2) - 0.5) * 1.6 + Math.sin(x * 0.9 + fbm(x * 0.2, z * 0.2, 1) * 4) * 0.12 + Math.sin(z * 0.7) * 0.1 },
+    { nome: 'Acidentado', h: (x, z) => {
+      let r = 0, a = 0.9, f = 0.12;
+      for (let o = 0; o < 5; o++) { r += (1 - Math.abs(ruido(x * f, z * f, o) * 2 - 1)) * a; a *= 0.5; f *= 2.1; }
+      return r * 1.2;
+    } },
+    { nome: 'Degraus', h: (x, z) => Math.round(((fbm(x * 0.06, z * 0.06, 3) - 0.5) * 3) / 0.18) * 0.18 },
+    { nome: 'Dunas', h: (x, z) => Math.pow(Math.abs(Math.sin(x * 0.22 + z * 0.07 + fbm(x * 0.04, z * 0.04, 2) * 3)), 1.6) * 1.0 }
+  ];
+  let tipo = TIPOS[Math.floor(Math.random() * TIPOS.length)], h0 = tipo.h(0, 0);
+  const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Área quase plana no centro, onde o corpo começa
+  function altura(x, z) {
+    const r = Math.sqrt(x * x + z * z);
+    return (tipo.h(x, z) - h0) * (0.12 + 0.88 * suave(1.2, 6, r));
+  }
+  const TAM = 80, SEG = 160;
+  const geoTerreno = new THREE.PlaneGeometry(TAM, TAM, SEG, SEG);
+  geoTerreno.rotateX(-Math.PI / 2);
+  geoTerreno.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geoTerreno.attributes.position.count * 3), 3));
+  // Grade de 1 m desenhada na hora, para enxergar o movimento sobre o terreno
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const cx = cv.getContext('2d');
+  cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, 128, 128);
+  cx.fillStyle = '#d4d4d4'; cx.fillRect(0, 0, 128, 3); cx.fillRect(0, 0, 3, 128);
+  const texGrade = new THREE.CanvasTexture(cv);
+  texGrade.wrapS = texGrade.wrapT = THREE.RepeatWrapping;
+  texGrade.repeat.set(TAM, TAM);
+  texGrade.anisotropy = 4;
+  const matTerreno = new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ground') || '#a9b1bd'), map: texGrade, roughness: 0.95, metalness: 0, vertexColors: true });
+  const terreno = new THREE.Mesh(geoTerreno, matTerreno);
+  terreno.receiveShadow = true;
+  scene.add(terreno);
+  function gerarTerreno() {
+    const pos = geoTerreno.attributes.position, cor = geoTerreno.attributes.color;
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = altura(pos.getX(i), pos.getZ(i));
+      pos.setY(i, y);
+      min = Math.min(min, y); max = Math.max(max, y);
+    }
+    for (let i = 0; i < pos.count; i++) {
+      const k = 0.72 + 0.32 * ((pos.getY(i) - min) / Math.max(0.01, max - min));
+      cor.setXYZ(i, k, k, k);
+    }
+    pos.needsUpdate = true; cor.needsUpdate = true;
+    geoTerreno.computeVertexNormals();
+    geoTerreno.computeBoundingSphere();
+  }
+  gerarTerreno();
 
   const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--skin') || '#c9ccd2'), roughness: 0.62, metalness: 0.0 });
 
@@ -256,18 +334,19 @@
     mat.needsUpdate = true;
   }
 
-  // ---------- Animações geradas na hora ----------
-  // Nenhuma animação vem pronta: cada clique calcula os quadros com matemática
-  // (senos, cinemática inversa das pernas, sorteio) e toca no mesmo instante.
-  const mixer = new THREE.AnimationMixer(corpo);
+
+  // ======================================================================
+  //  POSES: cada movimento é uma função do tempo, calculada na hora.
+  //  Elas não mexem o corpo direto: viram um "alvo" que puxa o ragdoll.
+  // ======================================================================
   const NOMES = Object.keys(ossos);
   const QUADRIL_Y = ossos.Hips.position.y;
   const TAU = Math.PI * 2;
-  const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const mix = (a, b, t) => a + (b - a) * t;
   const pos = x => Math.max(0, x);
+  const ZERO = [0, 0, 0];
 
-  // Cinemática inversa: dobra joelho e quadril para baixar o corpo sem tirar o pé do chão
+  // Cinemática inversa: dobra joelho e quadril para baixar o corpo com o pé no chão
   const L1 = 0.40, L2 = 0.415, D0 = L1 + L2;
   function perna(baixa) {
     const d = Math.min(D0 - 1e-4, Math.max(0.3, D0 - baixa));
@@ -275,38 +354,14 @@
     const b = Math.acos((L2 * L2 + d * d - L1 * L1) / (2 * L2 * d));
     return [-a, a + b, -b];
   }
-  function pernas(p, baixa, balancoE, balancoD) {
-    for (const [lado, bal] of [['Left', balancoE || 0], ['Right', balancoD || 0]]) {
+  function pernas(p, baixa, balE, balD) {
+    for (const [lado, bal] of [['Left', balE || 0], ['Right', balD || 0]]) {
       const [c, j, pe] = perna(baixa);
       p[lado + 'UpLeg'] = [c + bal, 0, 0];
       p[lado + 'Leg'] = [j, 0, 0];
       p[lado + 'Foot'] = [pe, 0, 0];
     }
   }
-
-  // Amostra uma função de pose em 30 quadros/s e monta o clipe
-  function clipe(nome, dur, fn) {
-    const n = Math.max(2, Math.round(dur * 30) + 1);
-    const tempos = [], rot = {}, quad = [];
-    NOMES.forEach(b => { rot[b] = []; });
-    const e = new THREE.Euler(), q = new THREE.Quaternion();
-    for (let i = 0; i < n; i++) {
-      const t = (i / (n - 1)) * dur;
-      tempos.push(t);
-      const p = fn(t);
-      for (const b of NOMES) {
-        const a = p[b] || [0, 0, 0];
-        q.setFromEuler(e.set(a[0], a[1], a[2])).toArray(rot[b], rot[b].length);
-      }
-      const h = p._quadril || [0, 0, 0];
-      quad.push(h[0], QUADRIL_Y + h[1], h[2]);
-    }
-    const trilhas = NOMES.map(b => new THREE.QuaternionKeyframeTrack(b + '.quaternion', tempos, rot[b]));
-    trilhas.push(new THREE.VectorKeyframeTrack('Hips.position', tempos, quad));
-    return new THREE.AnimationClip(nome, dur, trilhas);
-  }
-
-  // Interpola uma lista de poses-chave {t, ...valores}
   function chaves(lista, t) {
     let i = 0;
     while (i < lista.length - 2 && t > lista[i + 1].t) i++;
@@ -315,236 +370,164 @@
     for (const c in a) r[c] = mix(a[c], b[c] !== undefined ? b[c] : a[c], k);
     return r;
   }
+  function misturar(a, b, t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    const r = {};
+    for (const n of NOMES.concat('_quadril')) {
+      const x = a[n] || ZERO, y = b[n] || ZERO;
+      r[n] = [mix(x[0], y[0], t), mix(x[1], y[1], t), mix(x[2], y[2], t)];
+    }
+    return r;
+  }
 
-  const geradores = {
-    andar() {
-      const T = 1.05;
-      return { loop: true, clip: clipe('Andar', T, t => {
-        const p = {}, f = TAU * t / T, s = Math.sin(f), c = Math.cos(f);
-        const coxa = 0.42;
-        p.LeftUpLeg = [-coxa * s, 0, 0];   p.RightUpLeg = [coxa * s, 0, 0];
-        p.LeftLeg = [0.08 + 0.65 * pos(c), 0, 0]; p.RightLeg = [0.08 + 0.65 * pos(-c), 0, 0];
-        p.LeftFoot = [0.15 * pos(c) - 0.1 * pos(-s), 0, 0]; p.RightFoot = [0.15 * pos(-c) - 0.1 * pos(s), 0, 0];
-        p.LeftArm = [0.38 * s, 0, 0.07];   p.RightArm = [-0.38 * s, 0, -0.07];
-        p.LeftForeArm = [-0.3 - 0.15 * pos(-s), 0, 0]; p.RightForeArm = [-0.3 - 0.15 * pos(s), 0, 0];
-        p.Hips = [0, -0.1 * s, 0]; p.Chest = [0, 0.18 * s, 0]; p.Spine = [0.04, 0, 0]; p.Head = [0, -0.08 * s, 0];
-        p._quadril = [0, -D0 * (1 - Math.cos(coxa * s)) + 0.01 * Math.cos(2 * f), 0];
-        return p;
-      }) };
-    },
-    correr() {
-      const T = 0.64;
-      return { loop: true, clip: clipe('Correr', T, t => {
-        const p = {}, f = TAU * t / T, s = Math.sin(f), c = Math.cos(f);
-        p.LeftUpLeg = [-0.75 * s - 0.2, 0, 0];  p.RightUpLeg = [0.75 * s - 0.2, 0, 0];
-        p.LeftLeg = [0.3 + 1.3 * pos(c), 0, 0]; p.RightLeg = [0.3 + 1.3 * pos(-c), 0, 0];
-        p.LeftFoot = [0.35 * pos(c), 0, 0];     p.RightFoot = [0.35 * pos(-c), 0, 0];
-        p.LeftArm = [0.75 * s, 0, 0.12];        p.RightArm = [-0.75 * s, 0, -0.12];
-        p.LeftForeArm = [-1.4, 0, 0];           p.RightForeArm = [-1.4, 0, 0];
-        p.Hips = [0, -0.14 * s, 0]; p.Chest = [0, 0.22 * s, 0]; p.Spine = [0.18, 0, 0]; p.Head = [-0.12, -0.08 * s, 0];
-        p._quadril = [0, -0.07 + 0.05 * Math.abs(s), 0];
-        return p;
-      }) };
-    },
-    pular() {
-      const K = [
+  const POSES = {
+    parado: { dur: 4, loop: true, fn: t => ({
+      Chest: [0.02 * Math.sin(t * 1.6), 0, 0],
+      Head: [0.02 * Math.sin(t * 0.8 + 1), 0.06 * Math.sin(t * 0.5), 0],
+      LeftArm: [0, 0, 0.05], RightArm: [0, 0, -0.05],
+      LeftForeArm: [-0.12, 0, 0], RightForeArm: [-0.12, 0, 0]
+    }) },
+    andar: { dur: 1.05, loop: true, fn: t => {
+      const p = {}, f = TAU * t / 1.05, s = Math.sin(f), c = Math.cos(f), coxa = 0.42;
+      p.LeftUpLeg = [-coxa * s, 0, 0];   p.RightUpLeg = [coxa * s, 0, 0];
+      p.LeftLeg = [0.08 + 0.65 * pos(c), 0, 0]; p.RightLeg = [0.08 + 0.65 * pos(-c), 0, 0];
+      p.LeftFoot = [0.15 * pos(c) - 0.1 * pos(-s), 0, 0]; p.RightFoot = [0.15 * pos(-c) - 0.1 * pos(s), 0, 0];
+      p.LeftArm = [0.38 * s, 0, 0.07];   p.RightArm = [-0.38 * s, 0, -0.07];
+      p.LeftForeArm = [-0.3 - 0.15 * pos(-s), 0, 0]; p.RightForeArm = [-0.3 - 0.15 * pos(s), 0, 0];
+      p.Hips = [0, -0.1 * s, 0]; p.Chest = [0, 0.18 * s, 0]; p.Spine = [0.04, 0, 0]; p.Head = [0, -0.08 * s, 0];
+      p._quadril = [0, -D0 * (1 - Math.cos(coxa * s)) + 0.01 * Math.cos(2 * f), 0];
+      return p;
+    } },
+    correr: { dur: 0.64, loop: true, fn: t => {
+      const p = {}, f = TAU * t / 0.64, s = Math.sin(f), c = Math.cos(f);
+      p.LeftUpLeg = [-0.75 * s - 0.2, 0, 0];  p.RightUpLeg = [0.75 * s - 0.2, 0, 0];
+      p.LeftLeg = [0.3 + 1.3 * pos(c), 0, 0]; p.RightLeg = [0.3 + 1.3 * pos(-c), 0, 0];
+      p.LeftFoot = [0.35 * pos(c), 0, 0];     p.RightFoot = [0.35 * pos(-c), 0, 0];
+      p.LeftArm = [0.75 * s, 0, 0.12];        p.RightArm = [-0.75 * s, 0, -0.12];
+      p.LeftForeArm = [-1.4, 0, 0];           p.RightForeArm = [-1.4, 0, 0];
+      p.Hips = [0, -0.14 * s, 0]; p.Chest = [0, 0.22 * s, 0]; p.Spine = [0.18, 0, 0]; p.Head = [-0.12, -0.08 * s, 0];
+      p._quadril = [0, -0.07 + 0.05 * Math.abs(s), 0];
+      return p;
+    } },
+    pular: { dur: 1.45, loop: false, fn: t => {
+      const k = chaves([
         { t: 0.00, y: 0,     b: 0,    br: 0,    co: 0,    ab: 0,    pe: 0 },
         { t: 0.32, y: -0.17, b: 0.17, br: 0.7,  co: 0.38, ab: -0.3, pe: 0 },
-        { t: 0.48, y: 0.06,  b: 0,    br: -2.7, co: 0.05, ab: 0,    pe: 0.5 },
-        { t: 0.72, y: 0.32,  b: 0.2,  br: -2.4, co: 0.1,  ab: -0.2, pe: 0.2 },
+        { t: 0.48, y: 0.10,  b: 0,    br: -2.7, co: 0.05, ab: 0,    pe: 0.5 },
+        { t: 0.72, y: 0.38,  b: 0.2,  br: -2.4, co: 0.1,  ab: -0.2, pe: 0.2 },
         { t: 0.96, y: 0,     b: 0,    br: -0.6, co: 0.1,  ab: -0.2, pe: 0 },
         { t: 1.12, y: -0.12, b: 0.12, br: 0.2,  co: 0.3,  ab: -0.4, pe: 0 },
         { t: 1.45, y: 0,     b: 0,    br: 0,    co: 0,    ab: 0,    pe: 0 }
-      ];
-      return { loop: false, clip: clipe('Pular', 1.45, t => {
-        const k = chaves(K, t), p = {};
-        pernas(p, k.b);
-        p.LeftFoot[0] += k.pe; p.RightFoot[0] += k.pe;
-        p.LeftArm = [k.br, 0, 0.1]; p.RightArm = [k.br, 0, -0.1];
-        p.LeftForeArm = [k.ab, 0, 0]; p.RightForeArm = [k.ab, 0, 0];
-        p.Spine = [k.co, 0, 0]; p.Head = [-k.co * 0.5, 0, 0];
-        p._quadril = [0, k.y, 0];
-        return p;
-      }) };
-    },
-    agachar() {
-      const K = [
-        { t: 0,   b: 0,    br: 0,    co: 0 },
-        { t: 0.5, b: 0.36, br: -1.5, co: 0.45 },
-        { t: 1.5, b: 0.36, br: -1.5, co: 0.45 },
-        { t: 2.0, b: 0,    br: 0,    co: 0 }
-      ];
-      return { loop: false, clip: clipe('Agachar', 2.0, t => {
-        const k = chaves(K, t), p = {};
-        pernas(p, k.b);
-        p.LeftArm = [k.br, 0, 0.05]; p.RightArm = [k.br, 0, -0.05];
-        p.Spine = [k.co * 0.6, 0, 0]; p.Chest = [k.co * 0.4, 0, 0]; p.Head = [-k.co * 0.7, 0, 0];
-        p._quadril = [0, -k.b, 0];
-        return p;
-      }) };
-    },
-    dancar() {
-      const T = 1.0;
-      return { loop: true, clip: clipe('Dançar', T, t => {
-        const p = {}, f = TAU * t / T, s = Math.sin(f);
-        const baixa = 0.06 * (0.5 + 0.5 * Math.cos(2 * f));
-        pernas(p, baixa);
-        p.LeftArm = [-0.3, 0, 1.3 + 0.9 * pos(s)];   p.RightArm = [-0.3, 0, -(1.3 + 0.9 * pos(-s))];
-        p.LeftForeArm = [0, 0, 0.6 + 0.6 * pos(s)];  p.RightForeArm = [0, 0, -(0.6 + 0.6 * pos(-s))];
-        p.Hips = [0, 0, 0.06 * s]; p.Spine = [0, 0, -0.08 * s]; p.Chest = [0, 0.2 * s, -0.04 * s];
-        p.Head = [0.05 * Math.cos(2 * f), 0.15 * s, 0.12 * Math.sin(2 * f)];
-        p._quadril = [0.035 * s, -baixa, 0];
-        return p;
-      }) };
-    },
-    acenar() {
-      return { loop: false, clip: clipe('Acenar', 2.6, t => {
-        const e = suave(0, 0.25, t) * (1 - suave(2.3, 2.6, t));
-        return {
-          RightArm: [0, 0, -2.6 * e],
-          RightForeArm: [0, 0, 0.4 * Math.sin(TAU * t / 0.6) * e],
-          Head: [0, 0, 0.1 * e], Spine: [0, 0, 0.04 * e]
-        };
-      }) };
-    },
-    aleatoria() {
-      // Limites de cada articulação [x, y, z] (lado esquerdo; o direito é espelhado)
-      const LIM = {
-        Hips: [[0, 0], [-0.4, 0.4], [-0.1, 0.1]],
-        Spine: [[-0.15, 0.4], [-0.4, 0.4], [-0.25, 0.25]],
-        Chest: [[-0.1, 0.3], [-0.4, 0.4], [-0.2, 0.2]],
-        Neck: [[-0.3, 0.3], [-0.5, 0.5], [-0.2, 0.2]],
-        Head: [[-0.3, 0.3], [-0.6, 0.6], [-0.3, 0.3]],
-        Shoulder: [[0, 0], [-0.2, 0.2], [-0.15, 0.2]],
-        Arm: [[-2.6, 0.8], [-0.6, 0.6], [0, 2.6]],
-        ForeArm: [[-2.2, 0], [0, 0], [0, 0]],
-        Hand: [[-0.6, 0.6], [0, 0], [-0.4, 0.4]]
+      ], t), p = {};
+      pernas(p, k.b);
+      p.LeftFoot[0] += k.pe; p.RightFoot[0] += k.pe;
+      p.LeftArm = [k.br, 0, 0.1]; p.RightArm = [k.br, 0, -0.1];
+      p.LeftForeArm = [k.ab, 0, 0]; p.RightForeArm = [k.ab, 0, 0];
+      p.Spine = [k.co, 0, 0]; p.Head = [-k.co * 0.5, 0, 0];
+      p._quadril = [0, k.y, 0];
+      return p;
+    } },
+    agachar: { dur: 2.0, loop: false, fn: t => {
+      const k = chaves([
+        { t: 0, b: 0, br: 0, co: 0 }, { t: 0.5, b: 0.36, br: -1.5, co: 0.45 },
+        { t: 1.5, b: 0.36, br: -1.5, co: 0.45 }, { t: 2.0, b: 0, br: 0, co: 0 }
+      ], t), p = {};
+      pernas(p, k.b);
+      p.LeftArm = [k.br, 0, 0.05]; p.RightArm = [k.br, 0, -0.05];
+      p.Spine = [k.co * 0.6, 0, 0]; p.Chest = [k.co * 0.4, 0, 0]; p.Head = [-k.co * 0.7, 0, 0];
+      p._quadril = [0, -k.b, 0];
+      return p;
+    } },
+    dancar: { dur: 1.0, loop: true, fn: t => {
+      const p = {}, f = TAU * t, s = Math.sin(f);
+      const baixa = 0.06 * (0.5 + 0.5 * Math.cos(2 * f));
+      pernas(p, baixa);
+      p.LeftArm = [-0.3, 0, 1.3 + 0.9 * pos(s)];   p.RightArm = [-0.3, 0, -(1.3 + 0.9 * pos(-s))];
+      p.LeftForeArm = [0, 0, 0.6 + 0.6 * pos(s)];  p.RightForeArm = [0, 0, -(0.6 + 0.6 * pos(-s))];
+      p.Hips = [0, 0, 0.06 * s]; p.Spine = [0, 0, -0.08 * s]; p.Chest = [0, 0.2 * s, -0.04 * s];
+      p.Head = [0.05 * Math.cos(2 * f), 0.15 * s, 0.12 * Math.sin(2 * f)];
+      p._quadril = [0.035 * s, -baixa, 0];
+      return p;
+    } },
+    acenar: { dur: 2.6, loop: false, fn: t => {
+      const e = suave(0, 0.3, t) * (1 - suave(2.3, 2.6, t));
+      return {
+        RightArm: [0, 0, -2.6 * e],
+        RightForeArm: [0, 0, 0.4 * Math.sin(TAU * t / 0.6) * e],
+        Head: [0, 0, 0.1 * e], Spine: [0, 0, 0.04 * e]
       };
-      const R = Math.random;
-      const onda = ([lo, hi]) => {
-        const c = mix(lo, hi, 0.2 + R() * 0.6);
-        const a = R() * Math.min(c - lo, hi - c) * 0.9;
-        return { c, a, k: R() < 0.7 ? 1 : 2, fase: R() * TAU };
-      };
-      const val = (o, f, extra) => o.c + o.a * Math.sin(o.k * f + o.fase + (extra || 0));
-      const T = 0.8 + R() * 1.0;
-      const modo = R() < 0.45 ? 'alternado' : R() < 0.75 ? 'espelhado' : 'livre';
-      const centro = {}, lados = { Left: {}, Right: {} };
-      for (const b of ['Hips', 'Spine', 'Chest', 'Neck', 'Head']) centro[b] = LIM[b].map(onda);
-      for (const b of ['Shoulder', 'Arm', 'ForeArm', 'Hand']) {
-        lados.Left[b] = LIM[b].map(onda);
-        lados.Right[b] = modo === 'livre' ? LIM[b].map(onda) : lados.Left[b];
-      }
-      const baixa = onda([0, 0.22]);
-      const balE = onda([-0.5, 0.3]), balD = modo === 'livre' ? onda([-0.5, 0.3]) : balE;
-      balE.a *= 0.5; if (balD !== balE) balD.a *= 0.5;
-      const desloc = modo === 'alternado' ? Math.PI : 0;
-      const n = ++contAleatoria;
-      return { loop: true, clip: clipe('Aleatória #' + n, T, t => {
-        const p = {}, f = TAU * t / T;
-        for (const b in centro) p[b] = centro[b].map(o => val(o, f));
-        for (const b in lados.Left) {
-          p['Left' + b] = lados.Left[b].map(o => val(o, f));
-          const d = lados.Right[b].map(o => val(o, f, modo === 'livre' ? 0 : desloc));
-          p['Right' + b] = [d[0], -d[1], -d[2]];
-        }
-        const bx = Math.max(0, val(baixa, f));
-        pernas(p, bx, val(balE, f) * 0.6, val(balD, f, desloc) * 0.6);
-        p._quadril = [0, -bx, 0];
-        return p;
-      }) };
-    }
+    } }
   };
-  let contAleatoria = 0;
-
-  // ---------- Tocar / parar ----------
-  let atual = null;
-  const botoes = Array.from(document.querySelectorAll('[data-anim]'));
-  const info = document.getElementById('info');
-  const BASE = NOMES.length + ' ossos · puxe o corpo ou arraste o fundo para girar';
-  function marcar(nome) { botoes.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.anim === nome))); }
-  function descartar(acao, ms) {
-    setTimeout(() => {
-      if (acao === atual) return;
-      acao.stop();
-    }, ms);
+  // Movimento novo sorteado a cada vez
+  function gerarAleatoria() {
+    const LIM = {
+      Hips: [[0, 0], [-0.4, 0.4], [-0.1, 0.1]],
+      Spine: [[-0.15, 0.4], [-0.4, 0.4], [-0.25, 0.25]],
+      Chest: [[-0.1, 0.3], [-0.4, 0.4], [-0.2, 0.2]],
+      Neck: [[-0.3, 0.3], [-0.5, 0.5], [-0.2, 0.2]],
+      Head: [[-0.3, 0.3], [-0.6, 0.6], [-0.3, 0.3]],
+      Shoulder: [[0, 0], [-0.2, 0.2], [-0.15, 0.2]],
+      Arm: [[-2.6, 0.8], [-0.6, 0.6], [0, 2.6]],
+      ForeArm: [[-2.2, 0], [0, 0], [0, 0]],
+      Hand: [[-0.6, 0.6], [0, 0], [-0.4, 0.4]]
+    };
+    const R = Math.random;
+    const onda = ([lo, hi]) => {
+      const c = mix(lo, hi, 0.2 + R() * 0.6);
+      return { c, a: R() * Math.min(c - lo, hi - c) * 0.9, k: R() < 0.7 ? 1 : 2, fase: R() * TAU };
+    };
+    const val = (o, f, extra) => o.c + o.a * Math.sin(o.k * f + o.fase + (extra || 0));
+    const T = 0.8 + R() * 1.0;
+    const modo = R() < 0.45 ? 'alternado' : R() < 0.75 ? 'espelhado' : 'livre';
+    const centro = {}, lados = { Left: {}, Right: {} };
+    for (const b of ['Hips', 'Spine', 'Chest', 'Neck', 'Head']) centro[b] = LIM[b].map(onda);
+    for (const b of ['Shoulder', 'Arm', 'ForeArm', 'Hand']) {
+      lados.Left[b] = LIM[b].map(onda);
+      lados.Right[b] = modo === 'livre' ? LIM[b].map(onda) : lados.Left[b];
+    }
+    const baixa = onda([0, 0.22]);
+    const desloc = modo === 'alternado' ? Math.PI : 0;
+    return { dur: T, loop: true, fn: t => {
+      const p = {}, f = TAU * t / T;
+      for (const b in centro) p[b] = centro[b].map(o => val(o, f));
+      for (const b in lados.Left) {
+        p['Left' + b] = lados.Left[b].map(o => val(o, f));
+        const d = lados.Right[b].map(o => val(o, f, modo === 'livre' ? 0 : desloc));
+        p['Right' + b] = [d[0], -d[1], -d[2]];
+      }
+      const bx = Math.max(0, val(baixa, f));
+      pernas(p, bx);
+      p._quadril = [0, -bx, 0];
+      return p;
+    } };
   }
-  function tocar(nome) {
-    if (modo !== 'normal') { pendente = nome; levantar(); return; }
-    const t0 = performance.now();
-    const { clip, loop } = geradores[nome]();
-    const ms = performance.now() - t0;
-    const acao = mixer.clipAction(clip);
-    acao.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
-    acao.reset().play();
-    if (atual) { atual.crossFadeTo(acao, 0.12, false); descartar(atual, 200); }
-    else acao.fadeIn(0.1);
-    acao.userData = { nome };
-    atual = acao;
-    marcar(nome);
-    info.textContent = clip.name + ' · gerada em ' + ms.toFixed(1).replace('.', ',') + ' ms';
-  }
-  function parar() {
-    if (modo !== 'normal') { pendente = null; levantar(); return; }
-    if (atual) { const v = atual; atual = null; v.fadeOut(0.15); descartar(v, 200); }
-    marcar(null);
-    info.textContent = BASE;
-  }
-  botoes.forEach(b => b.addEventListener('click', () => {
-    const nome = b.dataset.anim;
-    if (nome === 'parar') return parar();
-    if (atual && atual.userData.nome === nome && nome !== 'aleatoria') return parar();
-    tocar(nome);
-  }));
-  mixer.addEventListener('finished', e => {
-    if (e.action !== atual) return;
-    atual = null;
-    descartar(e.action, 0);
-    marcar(null);
-    info.textContent = BASE;
-  });
 
-  const btnOssos = document.getElementById('btnOssos');
-  btnOssos.addEventListener('click', () => {
-    const sim = btnOssos.getAttribute('aria-pressed') !== 'true';
-    btnOssos.setAttribute('aria-pressed', String(sim));
-    mostrarOssos(sim);
-  });
-  info.textContent = BASE;
-
-  // Acesso pelo console:
-  //   humanoide.tocar('dancar')   humanoide.parar()
-  //   humanoide.ossos.RightArm.rotation.z = -1
-  window.humanoide = { corpo, ossos, mixer, geradores, tocar, parar };
-
-  // ---------- Ragdoll (física) ----------
-  // Pontos com massa nas articulações, ligados por hastes (integração de Verlet).
-  // A física move os pontos; depois cada osso é girado para seguir seus pontos.
-  scene.add(sol.target);
+  // ======================================================================
+  //  RAGDOLL: pontos com massa nas articulações, ligados por hastes (Verlet)
+  // ======================================================================
   const PONTOS = [
-    // nome, osso, deslocamento local, raio, faz parte do tronco rígido
-    ['pelvis', 'Hips', [0, 0, 0], 0.11, true],
-    ['spine', 'Spine', [0, 0, 0], 0.11, true],
-    ['chest', 'Chest', [0, 0, 0], 0.11, true],
-    ['neck', 'Neck', [0, 0, 0], 0.05, true],
-    ['frente', 'Chest', [0, -0.05, 0.12], 0.03, true],
-    ['hipL', 'LeftUpLeg', [0, 0, 0], 0.07, true], ['hipR', 'RightUpLeg', [0, 0, 0], 0.07, true],
-    ['shoulderL', 'LeftArm', [0, 0, 0], 0.06, true], ['shoulderR', 'RightArm', [0, 0, 0], 0.06, true],
-    ['head', 'Head', [0, 0.095, 0.005], 0.12, false],
-    ['kneeL', 'LeftLeg', [0, 0, 0], 0.05, false], ['kneeR', 'RightLeg', [0, 0, 0], 0.05, false],
-    ['ankleL', 'LeftFoot', [0, 0, 0], 0.04, false], ['ankleR', 'RightFoot', [0, 0, 0], 0.04, false],
-    ['toeL', 'LeftFoot', [0, -0.055, 0.17], 0.03, false], ['toeR', 'RightFoot', [0, -0.055, 0.17], 0.03, false],
-    ['elbowL', 'LeftForeArm', [0, 0, 0], 0.04, false], ['elbowR', 'RightForeArm', [0, 0, 0], 0.04, false],
-    ['wristL', 'LeftHand', [0, 0, 0], 0.03, false], ['wristR', 'RightHand', [0, 0, 0], 0.03, false],
-    ['tipL', 'LeftHand', [0.01, -0.125, 0.005], 0.025, false], ['tipR', 'RightHand', [-0.01, -0.125, 0.005], 0.025, false]
+    // nome, osso, deslocamento local, raio, tronco rígido, força da mola
+    ['pelvis', 'Hips', [0, 0, 0], 0.11, true, 1],
+    ['spine', 'Spine', [0, 0, 0], 0.11, true, 1],
+    ['chest', 'Chest', [0, 0, 0], 0.11, true, 1],
+    ['neck', 'Neck', [0, 0, 0], 0.05, true, 1],
+    ['frente', 'Chest', [0, -0.05, 0.12], 0.03, true, 1],
+    ['hipL', 'LeftUpLeg', [0, 0, 0], 0.07, true, 1], ['hipR', 'RightUpLeg', [0, 0, 0], 0.07, true, 1],
+    ['shoulderL', 'LeftArm', [0, 0, 0], 0.06, true, 1], ['shoulderR', 'RightArm', [0, 0, 0], 0.06, true, 1],
+    ['head', 'Head', [0, 0.095, 0.005], 0.12, false, 0.7],
+    ['kneeL', 'LeftLeg', [0, 0, 0], 0.05, false, 0.85], ['kneeR', 'RightLeg', [0, 0, 0], 0.05, false, 0.85],
+    ['ankleL', 'LeftFoot', [0, 0, 0], 0.04, false, 0.9], ['ankleR', 'RightFoot', [0, 0, 0], 0.04, false, 0.9],
+    ['toeL', 'LeftFoot', [0, -0.055, 0.17], 0.03, false, 0.7], ['toeR', 'RightFoot', [0, -0.055, 0.17], 0.03, false, 0.7],
+    ['elbowL', 'LeftForeArm', [0, 0, 0], 0.04, false, 0.55], ['elbowR', 'RightForeArm', [0, 0, 0], 0.04, false, 0.55],
+    ['wristL', 'LeftHand', [0, 0, 0], 0.03, false, 0.4], ['wristR', 'RightHand', [0, 0, 0], 0.03, false, 0.4],
+    ['tipL', 'LeftHand', [0.01, -0.125, 0.005], 0.025, false, 0.3], ['tipR', 'RightHand', [-0.01, -0.125, 0.005], 0.025, false, 0.3]
   ];
   const NP = PONTOS.length;
   const idx = {}; PONTOS.forEach((p, i) => { idx[p[0]] = i; });
-  const pts = PONTOS.map(() => new THREE.Vector3());
-  const ant = PONTOS.map(() => new THREE.Vector3());
-  const cacheAtual = PONTOS.map(() => new THREE.Vector3());
-  const cacheAnt = PONTOS.map(() => new THREE.Vector3());
-  let cacheDt = 1 / 60;
+  const novo = () => PONTOS.map(() => new THREE.Vector3());
+  const pts = novo(), ant = novo(), alvos = novo(), alvosAnt = novo(), repouso = novo();
+  const hPt = new Float32Array(NP);
 
   function lerPontos(destino) {
     corpo.updateMatrixWorld(true);
@@ -553,12 +536,9 @@
       ossos[osso].localToWorld(destino[i]);
     });
   }
-  const repouso = PONTOS.map(() => new THREE.Vector3());
   lerPontos(repouso);
-  lerPontos(cacheAtual); lerPontos(cacheAnt);
   const R = (a, b) => repouso[idx[a]].distanceTo(repouso[idx[b]]);
 
-  // Restrições: [a, b, mín, máx, rigidez]
   const hastes = [];
   const haste = (a, b, k) => { const d = R(a, b); hastes.push([idx[a], idx[b], d, d, k || 1]); };
   const faixa = (a, b, min, max, k) => hastes.push([idx[a], idx[b], min, max, k || 0.5]);
@@ -578,7 +558,6 @@
   faixa('head', 'frente', R('head', 'frente') * 0.75, R('head', 'frente') * 1.2);
   faixa('kneeL', 'kneeR', 0.09, 9); faixa('ankleL', 'ankleR', 0.08, 9);
 
-  // Cadeias de ossos e direções de repouso
   const CADEIAS = [];
   for (const [lado, s] of [['Left', 'L'], ['Right', 'R']]) {
     CADEIAS.push([lado + 'Arm', 'T', 'shoulder' + s, 'elbow' + s]);
@@ -605,13 +584,14 @@
     for (const [b, pai, a, c] of CADEIAS) {
       _rw.copy(dirRepouso[b]).applyQuaternion(W[pai]);
       _c.subVectors(pts[idx[c]], pts[idx[a]]).normalize();
-      if (_rw.dot(_c) < -0.995) continue; // direção quase invertida: mantém o quadro anterior
+      if (_rw.dot(_c) < -0.995) continue;
       _dq.setFromUnitVectors(_rw, _c);
       W[b].multiplyQuaternions(_dq, W[pai]);
     }
   }
 
-  const fixo = new Set(); // pontos presos pelo dedo/mouse
+  const fixo = new Set();
+  const alvosFixos = new Map();
   const _d = new THREE.Vector3(), _f = new THREE.Vector3(), _seg = new THREE.Vector3();
   function resolver() {
     for (const [a, b, min, max, k] of hastes) {
@@ -627,85 +607,91 @@
       pb.addScaledVector(_d, -corr * wb);
     }
   }
-  // Move a ponta (dois pontos) para um lado e a articulação para o outro, com limite por passo
   const MAXC = 0.006;
   function empurraPar(i, j, k, dir, q) {
     if (!fixo.has(i)) pts[i].addScaledVector(dir, q * 0.5);
     if (!fixo.has(j)) pts[j].addScaledVector(dir, q * 0.5);
     if (!fixo.has(k)) pts[k].addScaledVector(dir, -q * 0.5);
   }
-  // Dobradiças: cotovelo e joelho só dobram para o lado certo; pé aponta para a frente
+  // Cotovelo e joelho só dobram para o lado certo; o pé aponta para a frente
   function dobradicas() {
     calcularQuadros();
     for (const s of ['L', 'R']) {
       const lado = s === 'L' ? 'Left' : 'Right';
-      // cotovelo: o antebraço vai para a frente do braço
       _f.set(0, 0, 1).applyQuaternion(W[lado + 'Arm']);
       let d = _d.subVectors(pts[idx['wrist' + s]], pts[idx['elbow' + s]]).dot(_f);
       if (d < -0.01) empurraPar(idx['wrist' + s], idx['tip' + s], idx['elbow' + s], _f, Math.min(-d, MAXC));
-      // joelho: a canela vai para trás da coxa
       _f.set(0, 0, 1).applyQuaternion(W[lado + 'UpLeg']);
       d = _d.subVectors(pts[idx['ankle' + s]], pts[idx['knee' + s]]).dot(_f);
       if (d > 0.01) empurraPar(idx['ankle' + s], idx['toe' + s], idx['knee' + s], _f, -Math.min(d, MAXC));
-      // pé para a frente
       _f.set(0, 0, 1).applyQuaternion(W[lado + 'Leg']);
       d = _d.subVectors(pts[idx['toe' + s]], pts[idx['ankle' + s]]).dot(_f);
       if (d < 0.05 && !fixo.has(idx['toe' + s])) pts[idx['toe' + s]].addScaledVector(_f, Math.min(0.05 - d, MAXC));
     }
   }
-  // Braços, pernas e cabeça não atravessam o tronco
-  const MEMBROS = ['head', 'elbowL', 'elbowR', 'wristL', 'wristR', 'tipL', 'tipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'toeL', 'toeR'].map(n => idx[n]);
-  const RAIO_TRONCO = 0.12;
+  const MEMBROS = ['elbowL', 'elbowR', 'wristL', 'wristR', 'tipL', 'tipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'toeL', 'toeR'].map(n => idx[n]);
   function colisaoTronco() {
     const a = pts[idx.pelvis], b = pts[idx.neck];
     _seg.subVectors(b, a);
-    const L2 = _seg.lengthSq();
+    const L2s = _seg.lengthSq();
     for (const i of MEMBROS) {
-      if (i === idx.head) continue;
       const p = pts[i];
-      const t = Math.max(0, Math.min(1, _d.subVectors(p, a).dot(_seg) / L2));
+      const t = Math.max(0, Math.min(1, _d.subVectors(p, a).dot(_seg) / L2s));
       _f.copy(a).addScaledVector(_seg, t);
       _d.subVectors(p, _f);
-      const dist = _d.length(), min = RAIO_TRONCO + PONTOS[i][3];
+      const dist = _d.length(), min = 0.12 + PONTOS[i][3];
       if (dist < min && dist > 1e-6 && !fixo.has(i)) p.addScaledVector(_d, Math.min(min - dist, 0.01) / dist);
     }
   }
-  function chao2() {
+  function chao() {
     for (let i = 0; i < NP; i++) {
-      const r = PONTOS[i][3];
-      if (pts[i].y < r) pts[i].y = r;
+      const lim = hPt[i] + PONTOS[i][3];
+      if (pts[i].y < lim) pts[i].y = lim;
     }
   }
 
+  // Força das molas que puxam o corpo para a pose-alvo (0 = ragdoll totalmente mole)
+  let moleza = 0.6;
+  const forcaBase = () => 0.002 + 0.05 * Math.pow(1 - moleza, 2);
+  let forca = 1; // multiplicador do estado (caído = 0)
+
   const G = -9.8, PASSO = 1 / 120, VMAX = 12;
-  let acumulado = 0;
-  const alvosFixos = new Map();
+  let acumulado = 0, dtQuadro = 1 / 60;
+  const _v = new THREE.Vector3(), _vg = new THREE.Vector3();
   function fisica(dt) {
     acumulado += Math.min(dt, 0.05);
+    const kb = forcaBase() * forca, kd = Math.min(0.4, kb * 0.9);
+    const escalaVel = PASSO / Math.max(dtQuadro, 1 / 240);
     while (acumulado >= PASSO) {
       acumulado -= PASSO;
+      for (let i = 0; i < NP; i++) hPt[i] = altura(pts[i].x, pts[i].z);
       for (let i = 0; i < NP; i++) {
         const p = pts[i], q = ant[i];
         if (fixo.has(i)) { q.copy(p); p.copy(alvosFixos.get(i)); continue; }
         _d.subVectors(p, q).multiplyScalar(0.996);
-        // atrito estático: parado no chão continua parado (evita tremedeira)
-        if (p.y <= PONTOS[i][3] + 0.004 && _d.lengthSq() < (0.3 * PASSO) ** 2) _d.set(0, 0, 0);
+        const noChao = p.y <= hPt[i] + PONTOS[i][3] + 0.004;
+        if (noChao && _d.lengthSq() < (0.3 * PASSO) ** 2) _d.set(0, 0, 0);
         else if (_d.lengthSq() < (0.35 * PASSO) ** 2) _d.multiplyScalar(0.85);
         const lim = VMAX * PASSO;
         if (_d.length() > lim) _d.setLength(lim);
         q.copy(p);
         p.add(_d);
         p.y += G * PASSO * PASSO;
-        // atrito no chão
-        if (p.y <= PONTOS[i][3] + 0.002) {
-          p.x = q.x + (p.x - q.x) * 0.82;
-          p.z = q.z + (p.z - q.z) * 0.82;
+        if (noChao) { p.x = q.x + (p.x - q.x) * 0.9; p.z = q.z + (p.z - q.z) * 0.9; }
+        // Músculos: mola até a pose-alvo e amortecimento da velocidade do alvo
+        if (kb > 0) {
+          const w = PONTOS[i][5];
+          p.lerp(alvos[i], kb * w);
+          _v.subVectors(p, q);
+          _vg.subVectors(alvos[i], alvosAnt[i]).multiplyScalar(escalaVel);
+          _v.lerp(_vg, kd * w);
+          q.subVectors(p, _v);
         }
       }
       for (let it = 0; it < 10; it++) {
         resolver();
         if (it === 4 || it === 9) { dobradicas(); colisaoTronco(); }
-        chao2();
+        chao();
       }
     }
   }
@@ -722,82 +708,248 @@
     }
   }
 
-  // ---------- Modos: normal / ragdoll / levantando ----------
-  let modo = 'normal', pendente = null;
-  let blend = null;
-  const botoesRag = Array.from(document.querySelectorAll('[data-rag]'));
-  function marcarRag() {
-    botoesRag.forEach(b => { if (b.dataset.rag === 'cair') b.setAttribute('aria-pressed', String(modo === 'ragdoll')); });
-  }
-  function entrarRagdoll() {
-    if (modo === 'ragdoll') return;
-    // Começa da pose atual, com a velocidade que o corpo já tinha
-    const esc = PASSO / Math.max(cacheDt, 1 / 240);
-    for (let i = 0; i < NP; i++) {
-      pts[i].copy(cacheAtual[i]);
-      ant[i].copy(cacheAtual[i]).addScaledVector(_d.subVectors(cacheAtual[i], cacheAnt[i]), -esc);
+  // ======================================================================
+  //  FANTASMA: pose-alvo posicionada no terreno, na direção do personagem
+  // ======================================================================
+  const raiz = new THREE.Vector3(0, 0, 0);
+  let rumo = 0, rumoAlvo = 0, vel = 0, velAlvo = 0, fase = 0, tempo = 0;
+  const _e = new THREE.Euler(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _off = new THREE.Vector3();
+  function poseFantasma(pose) {
+    _qy.setFromAxisAngle(_up, rumo);
+    for (const b of NOMES) {
+      const e = pose[b] || ZERO;
+      ossos[b].quaternion.setFromEuler(_e.set(e[0], e[1], e[2]));
     }
-    if (atual) atual = null;
-    mixer.stopAllAction();
-    marcar(null);
-    blend = null;
-    acumulado = 0;
-    modo = 'ragdoll';
-    marcarRag();
-    info.textContent = 'Ragdoll · arraste partes do corpo';
+    ossos.Hips.quaternion.premultiply(_qy);
+    const q = pose._quadril || ZERO;
+    _off.set(q[0], 0, q[2]).applyQuaternion(_qy);
+    const chaoY = altura(raiz.x, raiz.z);
+    ossos.Hips.position.set(raiz.x + _off.x, chaoY + QUADRIL_Y + q[1], raiz.z + _off.z);
+    for (let i = 0; i < NP; i++) alvosAnt[i].copy(alvos[i]);
+    lerPontos(alvos);
   }
-  function empurrar(forca) {
-    entrarRagdoll();
-    const ang = Math.random() * TAU;
-    const dir = new THREE.Vector3(Math.cos(ang), 0.15 + Math.random() * 0.25, Math.sin(ang));
-    const pesos = { head: 1, neck: 1, chest: 1, shoulderL: 1, shoulderR: 1, frente: 1, spine: 0.7, pelvis: 0.45, hipL: 0.45, hipR: 0.45, elbowL: 0.8, elbowR: 0.8 };
-    for (const n in pesos) ant[idx[n]].addScaledVector(dir, -forca * pesos[n] * PASSO);
+
+  // Corpo começa em pé, no centro
+  poseFantasma({});
+  for (let i = 0; i < NP; i++) { pts[i].copy(alvos[i]); ant[i].copy(alvos[i]); alvosAnt[i].copy(alvos[i]); }
+
+  // ======================================================================
+  //  CONTROLE: ações, quedas, levantar sozinho e modo automático
+  // ======================================================================
+  const VEL = { parado: 0, andar: 1.3, correr: 3.3 };
+  let acao = { nome: 'parado', def: POSES.parado, t: 0 }, acaoPeso = 0;
+  let estado = 'ativo';     // ativo | caido | levantando
+  let forcado = false;      // botão Ragdoll ligado
+  let tEstado = 0, tQueda = 0, carencia = 1, tonto = 0;
+  let automatico = true, tDecisao = 0;
+  let pendente = null;
+  const info = document.getElementById('info');
+  const NOMES_PT = { parado: 'Parado', andar: 'Andando', correr: 'Correndo', pular: 'Pulando', agachar: 'Agachando', dancar: 'Dançando', acenar: 'Acenando', aleatoria: 'Movimento aleatório' };
+
+  function atualizarInfo() {
+    let txt;
+    if (estado === 'caido') txt = forcado ? 'Ragdoll (mole)' : 'Caiu!';
+    else if (estado === 'levantando') txt = 'Levantando…';
+    else txt = NOMES_PT[acao.nome];
+    info.textContent = (automatico ? 'Automático · ' : '') + txt + ' · ' + tipo.nome;
+  }
+  const botoesAcao = Array.from(document.querySelectorAll('[data-acao]'));
+  const btnAuto = document.querySelector('[data-ctl="auto"]');
+  const btnRag = document.querySelector('[data-rag="cair"]');
+  function marcar() {
+    botoesAcao.forEach(b => b.setAttribute('aria-pressed', String(!automatico && b.dataset.acao === acao.nome)));
+    btnAuto.setAttribute('aria-pressed', String(automatico));
+    btnRag.setAttribute('aria-pressed', String(forcado));
+  }
+
+  function definirAcao(nome) {
+    if (estado !== 'ativo') { pendente = nome; if (!forcado && estado === 'caido') levantar(); return; }
+    const def = nome === 'aleatoria' ? gerarAleatoria() : POSES[nome];
+    acao = { nome, def, t: 0 };
+    acaoPeso = 0;
+    velAlvo = VEL[nome] !== undefined ? VEL[nome] : 0;
+    marcar(); atualizarInfo();
+  }
+  function cair(porForca) {
+    estado = 'caido'; tEstado = 0; forca = 0;
+    if (porForca) forcado = true;
+    vel = 0;
+    marcar(); atualizarInfo();
   }
   function levantar() {
-    if (modo === 'normal') return;
-    if (modo === 'ragdoll') {
-      fixo.clear();
-      blend = {
-        t: 0, dur: 0.9,
-        q: NOMES.map(n => ossos[n].quaternion.clone()),
-        p: ossos.Hips.position.clone()
-      };
-      modo = 'levantando';
-      marcarRag();
-      info.textContent = 'Levantando…';
-    }
+    if (estado !== 'caido') return;
+    forcado = false;
+    // o fantasma reaparece onde o corpo está, olhando para onde o quadril aponta
+    raiz.set(pts[idx.pelvis].x, 0, pts[idx.pelvis].z);
+    _x.subVectors(pts[idx.hipL], pts[idx.hipR]);
+    rumo = rumoAlvo = Math.atan2(-_x.z, _x.x);
+    estado = 'levantando'; tEstado = 0; vel = 0;
+    acao = { nome: 'parado', def: POSES.parado, t: 0 }; acaoPeso = 0; velAlvo = 0;
+    marcar(); atualizarInfo();
   }
-  const _qi = new THREE.Quaternion(), _pr = new THREE.Vector3(0, QUADRIL_Y, 0);
-  function passoLevantar(dt) {
-    blend.t += dt;
-    const k = suave(0, blend.dur, blend.t);
-    NOMES.forEach((n, i) => ossos[n].quaternion.copy(blend.q[i]).slerp(_qi, k));
-    ossos.Hips.position.lerpVectors(blend.p, _pr, k);
-    if (blend.t >= blend.dur) {
-      blend = null;
-      modo = 'normal';
-      info.textContent = BASE;
-      if (pendente) { const n = pendente; pendente = null; tocar(n); }
-    }
+  function empurrar(forcaEmp) {
+    const ang = Math.random() * TAU;
+    const dir = new THREE.Vector3(Math.cos(ang), 0.15 + Math.random() * 0.25, Math.sin(ang));
+    const pesos = { head: 1.2, neck: 1.1, chest: 1.1, shoulderL: 1.1, shoulderR: 1.1, frente: 1.1, spine: 0.9, pelvis: 0.7, hipL: 0.7, hipR: 0.7, elbowL: 1, elbowR: 1, wristL: 1, wristR: 1, tipL: 1, tipR: 1 };
+    for (const n in pesos) ant[idx[n]].addScaledVector(dir, -forcaEmp * pesos[n] * PASSO);
+    carencia = 0;
+    tonto = Math.max(tonto, Math.min(0.8, Math.max(0, forcaEmp - 3.5) * 0.09)); // o empurrão deixa os músculos moles por um instante
   }
-  botoesRag.forEach(b => b.addEventListener('click', () => {
-    const acao = b.dataset.rag;
-    if (acao === 'cair') {
-      if (modo === 'ragdoll') return levantar();
-      entrarRagdoll();
-      empurrar(0.6);
-    } else if (acao === 'empurrar') empurrar(3.5 + Math.random() * 2.5);
-    else if (acao === 'levantar') levantar();
-  }));
 
-  // ---------- Câmera e arraste ----------
-  let azimute = 0.35, elevacao = 0.08, dist = 4.2;
+  // Cérebro do modo automático: sorteia o que fazer e para onde ir
+  const ESCOLHAS = [['andar', 34], ['correr', 24], ['parado', 8], ['pular', 9], ['dancar', 7], ['aleatoria', 6], ['acenar', 6], ['agachar', 6]];
+  function decidir() {
+    let r = Math.random() * ESCOLHAS.reduce((s, e) => s + e[1], 0), nome = 'andar';
+    for (const [n, p] of ESCOLHAS) { if ((r -= p) < 0) { nome = n; break; } }
+    definirAcao(nome);
+    const def = acao.def;
+    tDecisao = def.loop ? 2.5 + Math.random() * 4 : def.dur + 0.2;
+    if (nome === 'andar' || nome === 'correr') rumoAlvo = rumo + (Math.random() - 0.5) * 2.4;
+    if (Math.random() < 0.08) setTimeout(() => empurrar(5 + Math.random() * 4), 600 + Math.random() * 1500);
+  }
+
+  const angDif = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  const _tu = new THREE.Vector3();
+  function controlar(dt) {
+    tempo += dt; tEstado += dt; carencia = Math.max(0, carencia - dt);
+
+    if (estado === 'caido') {
+      forca = 0;
+      if (!forcado && tEstado > 2.4) levantar();
+    } else if (estado === 'levantando') {
+      forca = suave(0.1, 1.3, tEstado);
+      if (tEstado > 1.5) {
+        estado = 'ativo'; carencia = 0.8; forca = 1;
+        if (pendente) { const n = pendente; pendente = null; definirAcao(n); }
+        else if (automatico) tDecisao = 0;
+        atualizarInfo();
+      }
+    } else {
+      tonto = Math.max(0, tonto - dt);
+      forca = tonto > 0 ? 0.1 : Math.min(1, forca + dt * 2.5);
+      // Automático
+      if (automatico) {
+        tDecisao -= dt;
+        if (tDecisao <= 0) decidir();
+      }
+      // Ação de uma vez só terminou
+      if (!acao.def.loop && acao.t >= acao.def.dur) definirAcao('parado');
+      // Teclado
+      if (teclas.esq) rumoAlvo = rumo + 0.6;
+      if (teclas.dir) rumoAlvo = rumo - 0.6;
+      // Não sair do terreno
+      if (raiz.length() > 28) rumoAlvo = Math.atan2(-raiz.x, -raiz.z);
+      rumo += Math.max(-1.8 * dt, Math.min(1.8 * dt, angDif(rumo, rumoAlvo)));
+      vel += Math.max(-3 * dt, Math.min(3 * dt, velAlvo - vel));
+      raiz.x += Math.sin(rumo) * vel * dt;
+      raiz.z += Math.cos(rumo) * vel * dt;
+      // O fantasma não pode fugir para longe do corpo
+      _d.set(pts[idx.pelvis].x - raiz.x, 0, pts[idx.pelvis].z - raiz.z);
+      const sep = _d.length();
+      if (sep > 0.45) raiz.addScaledVector(_d, (sep - 0.45) / sep);
+      // Detecta queda: tronco muito inclinado ou quadril perto do chão
+      _tu.set(0, 1, 0).applyQuaternion(W.T);
+      const alturaQuadril = pts[idx.pelvis].y - altura(pts[idx.pelvis].x, pts[idx.pelvis].z);
+      const desvio = pts[idx.chest].distanceTo(alvos[idx.chest]);
+      if (carencia <= 0 && fixo.size === 0 && (_tu.y < 0.45 || alturaQuadril < 0.42 || desvio > 0.36)) tQueda += dt; else tQueda = 0;
+      if (tQueda > 0.15) cair(false);
+    }
+
+    // Monta a pose-alvo: locomoção misturada com a ação atual
+    const w1 = suave(VEL.andar, VEL.correr, vel), w0 = Math.min(1, vel / VEL.andar);
+    fase = (fase + dt / mix(1.05, 0.64, w1)) % 1;
+    let pose = misturar(POSES.parado.fn(tempo), misturar(POSES.andar.fn(fase * 1.05), POSES.correr.fn(fase * 0.64), w1), w0);
+    const locomocao = acao.nome === 'parado' || acao.nome === 'andar' || acao.nome === 'correr';
+    if (!locomocao && estado === 'ativo') {
+      acao.t += dt;
+      const t = acao.def.loop ? acao.t % acao.def.dur : Math.min(acao.t, acao.def.dur);
+      acaoPeso = Math.min(1, acaoPeso + dt / 0.3);
+      pose = misturar(pose, acao.def.fn(t), acaoPeso);
+    }
+    poseFantasma(pose);
+  }
+
+  // ======================================================================
+  //  BOTÕES, TECLADO E ARRASTE
+  // ======================================================================
+  botoesAcao.forEach(b => b.addEventListener('click', () => {
+    automatico = false;
+    const nome = b.dataset.acao;
+    definirAcao(acao.nome === nome && nome !== 'aleatoria' && nome !== 'parado' ? 'parado' : nome);
+    marcar(); atualizarInfo();
+  }));
+  btnAuto.addEventListener('click', () => {
+    automatico = !automatico;
+    tDecisao = 0;
+    if (!automatico && estado === 'ativo') definirAcao('parado');
+    marcar(); atualizarInfo();
+  });
+  btnRag.addEventListener('click', () => {
+    if (forcado) { levantar(); return; }
+    cair(true);
+    empurrar(0.8);
+  });
+  document.querySelector('[data-rag="empurrar"]').addEventListener('click', () => empurrar(6 + Math.random() * 3));
+  document.querySelector('[data-ctl="terreno"]').addEventListener('click', novoTerreno);
+
+  const sliderMoleza = document.getElementById('moleza'), saidaMoleza = document.getElementById('molezaValor');
+  sliderMoleza.addEventListener('input', () => {
+    moleza = sliderMoleza.value / 100;
+    saidaMoleza.textContent = sliderMoleza.value;
+  });
+
+  const teclas = { esq: false, dir: false };
+  function tecla(e, baixo) {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowleft' || k === 'a') teclas.esq = baixo;
+    else if (k === 'arrowright' || k === 'd') teclas.dir = baixo;
+    else if ((k === 'arrowup' || k === 'w') && baixo) { automatico = false; definirAcao(e.shiftKey ? 'correr' : 'andar'); }
+    else if ((k === 'arrowdown' || k === 's') && baixo) { automatico = false; definirAcao('parado'); }
+    else if (k === ' ' && baixo) { automatico = false; definirAcao('pular'); }
+    else return;
+    if (baixo && (teclas.esq || teclas.dir)) automatico = false;
+    marcar(); atualizarInfo();
+    e.preventDefault();
+  }
+  window.addEventListener('keydown', e => tecla(e, true));
+  window.addEventListener('keyup', e => tecla(e, false));
+
+  function novoTerreno() {
+    const antes = altura(pts[idx.pelvis].x, pts[idx.pelvis].z);
+    const dx = -pts[idx.pelvis].x, dz = -pts[idx.pelvis].z;
+    let t;
+    do { t = TIPOS[Math.floor(Math.random() * TIPOS.length)]; } while (t === tipo && TIPOS.length > 1);
+    tipo = t;
+    semente = Math.random() * 1000;
+    h0 = 0; h0 = tipo.h(0, 0);
+    gerarTerreno();
+    const dy = altura(0, 0) - antes + 0.03;
+    for (let i = 0; i < NP; i++) {
+      pts[i].x += dx; pts[i].y += dy; pts[i].z += dz;
+      ant[i].x += dx; ant[i].y += dy; ant[i].z += dz;
+    }
+    raiz.set(0, 0, 0);
+    alvo.set(0, pts[idx.pelvis].y, 0);
+    carencia = 0.6;
+    atualizarInfo();
+  }
+
+  const btnOssos = document.getElementById('btnOssos');
+  btnOssos.addEventListener('click', () => {
+    const sim = btnOssos.getAttribute('aria-pressed') !== 'true';
+    btnOssos.setAttribute('aria-pressed', String(sim));
+    mostrarOssos(sim);
+  });
+
+  let azimute = 0.5, elevacao = 0.24, dist = 5.2, distBase = 5.2;
   function posCamera() {
     camera.position.set(
       alvo.x + dist * Math.sin(azimute) * Math.cos(elevacao),
       alvo.y + dist * Math.sin(elevacao),
       alvo.z + dist * Math.cos(azimute) * Math.cos(elevacao)
     );
+    const minY = altura(camera.position.x, camera.position.z) + 0.4;
+    if (camera.position.y < minY) camera.position.y = minY;
     camera.lookAt(alvo);
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -815,7 +967,6 @@
     raio(e);
     const hit = ray.intersectObjects(malhas, false)[0];
     if (hit) {
-      if (modo !== 'ragdoll') { lerPontos(cacheAtual); entrarRagdoll(); }
       let melhor = 0, md = Infinity;
       for (let i = 0; i < NP; i++) { const d = pts[i].distanceTo(hit.point); if (d < md) { md = d; melhor = i; } }
       puxando = melhor;
@@ -831,14 +982,14 @@
     if (puxando >= 0) {
       raio(e);
       if (ray.ray.intersectPlane(plano, _hit)) {
-        _hit.y = Math.max(_hit.y, PONTOS[puxando][3]);
+        _hit.y = Math.max(_hit.y, altura(_hit.x, _hit.z) + PONTOS[puxando][3]);
         alvosFixos.get(puxando).copy(_hit);
       }
       return;
     }
     if (arrastando) {
       azimute -= (e.clientX - ux) * 0.008;
-      elevacao = Math.max(-0.2, Math.min(0.9, elevacao + (e.clientY - uy) * 0.005));
+      elevacao = Math.max(-0.1, Math.min(1.2, elevacao + (e.clientY - uy) * 0.005));
       ux = e.clientX; uy = e.clientY;
       return;
     }
@@ -849,24 +1000,30 @@
   });
   const soltar = () => {
     arrastando = false;
-    if (puxando >= 0) { fixo.delete(puxando); alvosFixos.delete(puxando); puxando = -1; canvas.style.cursor = ''; }
+    if (puxando >= 0) { fixo.delete(puxando); alvosFixos.delete(puxando); puxando = -1; canvas.style.cursor = ''; carencia = 0.3; }
   };
   canvas.addEventListener('pointerup', soltar);
   canvas.addEventListener('pointercancel', soltar);
+  canvas.addEventListener('wheel', e => {
+    distBase = Math.max(2.2, Math.min(14, distBase * (e.deltaY > 0 ? 1.1 : 0.9)));
+    redimensionar();
+    e.preventDefault();
+  }, { passive: false });
 
   function redimensionar() {
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    dist = camera.aspect < 0.75 ? 4.2 / Math.max(camera.aspect / 0.75, 0.55) : 4.2;
+    dist = camera.aspect < 0.75 ? distBase / Math.max(camera.aspect / 0.75, 0.55) : distBase;
     camera.updateProjectionMatrix();
   }
 
-  // Acompanha a troca de tema
   function atualizarCores() {
-    const pele = css('--skin'), osso = css('--bone');
+    const pele = css('--skin'), osso = css('--bone'), solo = css('--ground'), fundo = css('--bg');
     if (pele) mat.color.set(pele);
     if (osso) helper.material.color.set(osso);
+    if (solo) matTerreno.color.set(solo);
+    if (fundo) scene.fog.color.set(fundo);
   }
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   if (mq.addEventListener) mq.addEventListener('change', atualizarCores);
@@ -874,31 +1031,36 @@
 
   const relogio = new THREE.Clock();
   const _seguir = new THREE.Vector3();
+  function passo(dt) {
+    dtQuadro = dt || 1 / 60;
+    controlar(dt);
+    fisica(dt);
+    aplicarOssos();
+    const p = pts[idx.pelvis];
+    _seguir.set(p.x, p.y + 0.05, p.z);
+    alvo.lerp(_seguir, 1 - Math.pow(0.03, dt));
+    sol.target.position.copy(alvo);
+    sol.position.set(alvo.x + 1.6, alvo.y + 3.2, alvo.z + 2.2);
+  }
   function quadro() {
-    const dt = Math.min(relogio.getDelta(), 0.1);
-    if (modo === 'ragdoll') { fisica(dt); aplicarOssos(); }
-    else {
-      if (modo === 'levantando') passoLevantar(dt);
-      else mixer.update(dt);
-      // guarda as posições para o ragdoll herdar a velocidade
-      for (let i = 0; i < NP; i++) cacheAnt[i].copy(cacheAtual[i]);
-      lerPontos(cacheAtual);
-      cacheDt = dt || 1 / 60;
-    }
-    // câmera e sombra acompanham o corpo
-    const hy = Math.min(1, Math.max(0, ossos.Hips.position.y / QUADRIL_Y));
-    _seguir.set(ossos.Hips.position.x, modo === 'normal' ? 0.92 : 0.36 + 0.56 * hy, ossos.Hips.position.z);
-    alvo.lerp(_seguir, 1 - Math.pow(0.02, dt));
-    sol.target.position.set(alvo.x, 0, alvo.z);
-    sol.position.set(alvo.x + 1.6, 3.2, alvo.z + 2.2);
-    chao.position.set(alvo.x, 0, alvo.z);
+    passo(Math.min(relogio.getDelta(), 0.05));
     posCamera();
     renderer.render(scene, camera);
     requestAnimationFrame(quadro);
   }
-  window.humanoide.ragdoll = { cair: () => { entrarRagdoll(); empurrar(0.6); }, empurrar, levantar, _pts: pts, _ant: ant, _passo: dt => { fisica(dt); aplicarOssos(); } };
+
+  // Acesso pelo console: humanoide.acao('correr'), humanoide.terreno(), humanoide.empurrar(5)
+  window.humanoide = {
+    corpo, ossos, poses: POSES,
+    acao: n => { automatico = false; definirAcao(n); marcar(); },
+    automatico: v => { automatico = v; tDecisao = 0; marcar(); atualizarInfo(); },
+    terreno: novoTerreno, empurrar, levantar, cair: () => cair(true),
+    _passo: passo, _estado: () => ({ estado, acao: acao.nome, vel, raiz: raiz.toArray(), pelvis: pts[idx.pelvis].toArray(), altQ: pts[idx.pelvis].y - altura(pts[idx.pelvis].x, pts[idx.pelvis].z), desvio: pts[idx.chest].distanceTo(alvos[idx.chest]), incl: _tu.y, chest: pts[idx.chest].toArray(), tipo: tipo.nome })
+  };
+
   window.addEventListener('resize', redimensionar);
   redimensionar();
+  marcar(); atualizarInfo();
   quadro();
 })();
 </script>
