@@ -1,0 +1,158 @@
+{
+ "lines": [
+  {
+   "i": 0,
+   "cap": "Eu teletransportei 1.000 pessoas para um Battle Royale. Só uma pode sair viva.",
+   "anchor": 0,
+   "cam": "over",
+   "start": 0.6,
+   "dur": 3.895,
+   "wav": "tts/l00f.wav"
+  },
+  {
+   "i": 1,
+   "cap": "Vou seguir quatro: Juliana, enfermeira. Marcos, ex-militar. Valdir, 15, gamer. E dona Neide, 72.",
+   "anchor": 5,
+   "cam": "cards",
+   "start": 4.635,
+   "dur": 7.937,
+   "wav": "tts/l01f.wav"
+  },
+  {
+   "i": 2,
+   "cap": "Corajosos caem no centro, onde estão as armas. Medrosos, nas bordas.",
+   "anchor": 16,
+   "cam": "poi:Centro",
+   "start": 12.712,
+   "dur": 4.329,
+   "wav": "tts/l02f.wav"
+  },
+  {
+   "i": 3,
+   "cap": "Em 36 segundos, o Marcos, ex-militar, é eliminado. Sem derrubar ninguém.",
+   "anchor": 33,
+   "cam": "agent:1",
+   "start": 17.181,
+   "dur": 4.754,
+   "wav": "tts/l03f.wav"
+  },
+  {
+   "i": 4,
+   "cap": "No primeiro minuto, 407 pessoas já caíram.",
+   "anchor": 38,
+   "cam": "over",
+   "start": 22.075,
+   "dur": 2.566,
+   "wav": "tts/l04f.wav"
+  },
+  {
+   "i": 5,
+   "cap": "E aí, algo que eu não programei: as pessoas formam grupos.",
+   "anchor": 45,
+   "cam": "teams",
+   "start": 24.781,
+   "dur": 3.015,
+   "wav": "tts/l05f.wav"
+  },
+  {
+   "i": 6,
+   "cap": "O grupo da Juliana chega a 56 pessoas. Ela vira a curandeira.",
+   "anchor": 60,
+   "cam": "agent:0",
+   "start": 27.937,
+   "dur": 4.457,
+   "wav": "tts/l06f.wav"
+  },
+  {
+   "i": 7,
+   "cap": "Aí a zona fecha. E só um pode vencer.",
+   "anchor": 225,
+   "cam": "zone",
+   "start": 32.534,
+   "dur": 2.779,
+   "wav": "tts/l07f.wav"
+  },
+  {
+   "i": 8,
+   "cap": "A Renata, do próprio grupo, tenta trair a Juliana. E perde.",
+   "anchor": 246.5,
+   "cam": "agent:0",
+   "start": 35.453,
+   "dur": 3.23,
+   "wav": "tts/l08f.wav"
+  },
+  {
+   "i": 9,
+   "cap": "No total, 301 pessoas morreram em traições.",
+   "anchor": 252,
+   "cam": "zone",
+   "start": 38.823,
+   "dur": 2.884,
+   "wav": "tts/l09f.wav"
+  },
+  {
+   "i": 10,
+   "cap": "O Valdir, o gamer, para no top 152.",
+   "anchor": 269.5,
+   "cam": "agent:2",
+   "start": 41.848,
+   "dur": 4.054,
+   "wav": "tts/l10f.wav"
+  },
+  {
+   "i": 11,
+   "cap": "Restam 50. Depois 10.",
+   "anchor": 298,
+   "cam": "zone",
+   "start": 46.042,
+   "dur": 1.935,
+   "wav": "tts/l11f.wav"
+  },
+  {
+   "i": 12,
+   "cap": "Top 3: Juliana, Sophia e a dona Neide, de 72 anos.",
+   "anchor": 313.3,
+   "cam": "agent:3",
+   "start": 48.117,
+   "dur": 4.427,
+   "wav": "tts/l12f.wav"
+  },
+  {
+   "i": 13,
+   "cap": "A zona leva a dona Neide. Depois a Sophia.",
+   "anchor": 313.55,
+   "cam": "zone",
+   "start": 52.685,
+   "dur": 2.52,
+   "wav": "tts/l13f.wav"
+  },
+  {
+   "i": 14,
+   "cap": "A Juliana vence. Com uma única eliminação: em legítima defesa.",
+   "anchor": 314.1,
+   "cam": "win",
+   "start": 55.345,
+   "dur": 4.02,
+   "wav": "tts/l14f.wav"
+  },
+  {
+   "i": 15,
+   "cap": "Rodei 24 partidas: quase nenhum dos mais agressivos chegou ao top 100.",
+   "anchor": 314.5,
+   "cam": "stats",
+   "start": 59.505,
+   "dur": 4.363,
+   "wav": "tts/l15f.wav"
+  },
+  {
+   "i": 16,
+   "cap": "E você? Cairia no centro ou na borda?",
+   "anchor": 315,
+   "cam": "outro",
+   "start": 64.008,
+   "dur": 2.642,
+   "wav": "tts/l16f.wav"
+  }
+ ],
+ "total": 68.09
+}
