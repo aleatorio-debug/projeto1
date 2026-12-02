@@ -25,7 +25,9 @@ let roomPronto = null;
 function pegarRoom() {
   if (!roomPronto) {
     const c = window.claude;
-    roomPronto = c && typeof c.use === 'function' ? Promise.resolve(c.use('room')).catch(() => null) : Promise.resolve(null);
+    const plataforma = c && typeof c.use === 'function' ? Promise.resolve(c.use('room')).catch(() => null) : Promise.resolve(null);
+    // fora do claude.ai (APK): salas por WebRTC, se o PeerJS veio junto
+    roomPronto = plataforma.then(r => r || (typeof Peer === 'function' ? salaP2P() : null));
   }
   return roomPronto;
 }
@@ -42,6 +44,7 @@ $('btnOnline').addEventListener('click', () => {
   inNick.value = inNick.value || lerNick() || ('Gladiador' + Math.floor(rnd(10, 99)));
   erroRede(''); $('painelEntrada').hidden = false; $('painelSala').hidden = true;
   $('telaInicio').hidden = true; telaOnline.hidden = false;
+  if (typeof Peer === 'function' && !(window.claude && window.claude.use)) $('notaSala').textContent = 'Os dois precisam estar com internet e com o app aberto. Passe o código da sala para o amigo.';
 });
 $('btnVoltarRede').addEventListener('click', () => { sairDaSala(); telaOnline.hidden = true; $('telaInicio').hidden = false; });
 document.querySelectorAll('[data-criar]').forEach(b => b.addEventListener('click', () => criarSala(b.dataset.criar)));
@@ -57,12 +60,19 @@ function voltarAoMenu() {
   $('txtRecorde').textContent = textoRecorde();
 }
 async function prepararSala(codigo) {
+  const botoes = [$('btnEntrarSala')].concat([...document.querySelectorAll('[data-criar]')]);
+  const textoAntes = $('btnEntrarSala').textContent;
+  botoes.forEach(x => { x.disabled = true; }); $('btnEntrarSala').textContent = 'Conectando…';
+  try { return await prepararSala2(codigo); }
+  finally { botoes.forEach(x => { x.disabled = false; }); $('btnEntrarSala').textContent = textoAntes; }
+}
+async function prepararSala2(codigo) {
   const room = await pegarRoom();
-  if (!room) { erroRede('O online só funciona com a página aberta no claude.ai, com a sua conta. Abra pelo link do jogo e tente de novo.'); return false; }
+  if (!room) { erroRede('O online não está disponível aqui. No navegador, abra o jogo pelo claude.ai com a sua conta; no celular, use o app do jogo.'); return false; }
   rede.nick = limparTexto(inNick.value, 14) || 'Gladiador'; salvarNick(rede.nick);
   rede.codigo = codigo;
   try { rede.sala = await room.join('arq-' + codigo); }
-  catch (e) { erroRede(e && e.code === 'not_permitted' ? 'Sua conta não pode entrar em salas aqui. Peça para o dono compartilhar a página com você.' : 'Não deu para abrir a sala agora. Tente de novo em instantes.'); return false; }
+  catch (e) { erroRede(e && e.code === 'nao_achou' ? 'Sala não encontrada. Confira o código e se quem criou ainda está na sala.' : e && e.code === 'em_uso' ? 'Esse código já está em uso. Tente criar a sala de novo.' : e && e.code === 'sem_rede' ? 'Sem conexão com o servidor de salas. Confira a internet e tente de novo.' : e && e.code === 'not_permitted' ? 'Sua conta não pode entrar em salas aqui. Peça para o dono compartilhar a página com você.' : 'Não deu para abrir a sala agora. Tente de novo em instantes.'); return false; }
   rede.sala.onPeers(() => desenharLobby(), () => { if (jogo.rede) { aviso('Conexão perdida', 'Voltando ao menu', 2200); sairDaSala(); voltarAoMenu(); } });
   $('painelEntrada').hidden = true; $('painelSala').hidden = false;
   $('txtCodigo').textContent = codigo;
