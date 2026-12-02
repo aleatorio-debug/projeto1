@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Arqueiro da Muralha</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -106,6 +107,7 @@
   .dano { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .0); transition: box-shadow .35s; }
   .dano.ver { box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .55); transition: none; }
 
+  [hidden] { display: none !important; }   /* telas escondidas somem de verdade */
   /* Telas de início, pausa e fim */
   .tela {
     position: fixed; inset: 0; display: grid; place-items: center;
@@ -137,7 +139,13 @@
   .placar span { font-size: 11px; color: var(--ink-dim); }
   .creditos { margin-top: 12px; font-size: 11px; color: var(--ink-dim); opacity: .8; }
   .carregando { font: 700 13px/1 var(--font-body); color: var(--ink-dim); margin-top: 10px; min-height: 13px; }
+  .falha { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(216, 64, 47, 0.18); border: 1px solid rgba(216, 64, 47, 0.55);
+    font: 600 13px/1.4 var(--font-body); color: var(--ink); text-align: left; overflow-wrap: anywhere; }
+  .falha small { display: block; margin-top: 6px; color: var(--ink-dim); font-size: 11px; }
+  .falha button { margin-top: 8px; width: 100%; }
   .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modos .botao.arena { grid-column: 1 / -1; background: #e8b04a; }
+  body.modo-arena .recrutas, body.modo-arena .ordens, body.modo-arena .ouro { display: none; }
   .modos .botao { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 14px 8px; }
   .modos .botao small { font: 600 11.5px/1.3 var(--font-body); letter-spacing: 0; color: #4a3514; }
   .modos .botao.sec2 { background: #d8d0bf; }
@@ -250,13 +258,16 @@
     <ul class="regras">
       <li><span class="n">◎</span><span><b>Muralha:</b> toque no campo para atirar flechas por cima da barricada.</span></li>
       <li><span class="n">⚔</span><span><b>Batalha:</b> ande com o joystick, toque em <b>Atacar</b> (segure para o golpe pesado), chute e finalize quem caiu. Recrute com ouro e mande o exército seguir, segurar ou atacar.</span></li>
+      <li><span class="n">☠</span><span><b>Arena:</b> sozinho no círculo de areia, sem limite de inimigos. Golpes rápidos cortam mais fundo.</span></li>
       <li><span class="n">✚</span><span>Ferimentos rasos, médios e profundos: golpe na coluna paralisa as pernas, na cabeça atordoa ou tira o movimento de um lado, e braços e pernas quebram ou são arrancados.</span></li>
     </ul>
     <div class="modos">
       <button class="botao" type="button" data-modo="muralha" disabled>Muralha<small>arqueiro na defesa</small></button>
       <button class="botao" type="button" data-modo="batalha" disabled>Batalha<small>lute e comande</small></button>
+      <button class="botao arena" type="button" data-modo="arena" disabled>Arena<small>gladiador contra a horda sem fim</small></button>
     </div>
     <div class="carregando" id="txtCarregando">Baixando o castelo…</div>
+    <div class="falha" id="caixaFalha" role="alert" hidden></div>
     <div class="recorde" id="txtRecorde"></div>
     <div class="creditos">Modelos 3D e armas: Kenney (CC0) · Corpos com física de ragdoll</div>
   </div>
@@ -286,9 +297,58 @@
   </div>
 </div>
 
+<script>
+// Guarda de abertura: se algo falhar no celular, mostra o motivo na tela em vez de travar em "Carregando".
+(function () {
+  var mostrado = false, pronto = false;
+  window.__jogoPronto = function () { pronto = true; };
+  window.__falhaJogo = function (titulo, detalhe) {
+    if (mostrado) return;
+    mostrado = true;
+    var mostrar = function () {
+      var c = document.getElementById('caixaFalha'), t = document.getElementById('txtCarregando');
+      if (!c) return;
+      if (t) t.textContent = '';
+      c.hidden = false;
+      c.textContent = titulo;
+      if (detalhe) { var d = document.createElement('small'); d.textContent = detalhe; c.appendChild(d); }
+      var b = document.createElement('button');
+      b.className = 'botao'; b.type = 'button'; b.textContent = 'Tentar de novo';
+      b.onclick = function () { location.reload(); };
+      c.appendChild(b);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mostrar); else mostrar();
+  };
+  window.addEventListener('error', function (e) {
+    if (pronto) return;
+    var alvo = e && e.target;
+    if (alvo && alvo !== window && alvo.tagName && alvo.tagName !== 'SCRIPT') return; // fonte ou imagem que faltou: o jogo segue
+    if (alvo && alvo.tagName === 'SCRIPT') { window.__falhaJogo('Não consegui baixar uma parte do jogo.', 'Confira a internet e toque em Tentar de novo. (' + alvo.src.split('/').pop() + ')'); return; }
+    window.__falhaJogo('O jogo encontrou um erro ao abrir.', (e && e.message ? e.message : 'erro') + (e && e.lineno ? ' (linha ' + e.lineno + ')' : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    if (pronto) return;
+    window.__falhaJogo('O jogo encontrou um erro ao abrir.', String(e && e.reason && (e.reason.message || e.reason)));
+  });
+  try {
+    var tc = document.createElement('canvas');
+    if (!(window.WebGLRenderingContext && (tc.getContext('webgl') || tc.getContext('experimental-webgl')))) {
+      window.__falhaJogo('Este navegador não conseguiu ligar o 3D (WebGL).', 'Tente abrir no Chrome ou no Safari atualizados, ou em outro aparelho. Se estiver no modo economia de bateria, desligue e tente de novo.');
+    }
+  } catch (err) { /* segue: o próprio jogo avisa se o 3D falhar */ }
+  setTimeout(function () {
+    if (pronto || mostrado) return;
+    var t = document.getElementById('txtCarregando');
+    if (t) t.textContent = 'Está demorando… a internet pode estar lenta. Se não abrir, recarregue a página.';
+  }, 25000);
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script>
+if (typeof THREE === 'undefined' || !THREE.GLTFLoader || !THREE.BufferGeometryUtils) window.__falhaJogo('Não consegui baixar o motor 3D do jogo.', 'Confira a internet e toque em Tentar de novo.');
+</script>
 <script>
 (function () {
 'use strict';
@@ -302,7 +362,13 @@ const DPR_MAX = CELULAR ? 1.5 : 2;
 const MOVIMENTO_REDUZIDO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const canvas = $('cena');
-const renderer = new T.WebGLRenderer({ canvas, antialias: !CELULAR, alpha: true, powerPreference: 'high-performance' });
+let renderer;
+try { renderer = new T.WebGLRenderer({ canvas, antialias: !CELULAR, alpha: true, powerPreference: 'high-performance' }); }
+catch (e) {
+  // alguns celulares recusam antialias/alto desempenho: tenta o modo mais simples antes de desistir
+  try { renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: true }); }
+  catch (e2) { if (window.__falhaJogo) window.__falhaJogo('Este aparelho não conseguiu ligar o 3D (WebGL).', 'Tente outro navegador (Chrome ou Safari atualizado) ou outro aparelho.'); throw e2; }
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX));
 renderer.outputEncoding = T.sRGBEncoding;
 renderer.shadowMap.enabled = false; // sombras de verdade custam caro no celular: usamos sombras-disco
@@ -363,7 +429,15 @@ const CAIXAS = [
 // --- terreno do campo de batalha, sorteado a cada partida ---
 let caminhoFase = 0, ladeiraAmp = 7;
 function caminhoX(z) { return Math.sin(z * 0.065 + caminhoFase) * 5 * suave(14, 40, z); }
+// Arena (v4): círculo de muralhas no campo, chão plano de areia
+const ARENA = { ativa: false, x: 0, z: 30, r: 15.3, rJogo: 14.2 };
 function alturaCampo(x, z) {
+  const h = alturaBase(x, z);
+  if (!ARENA.ativa) return h;
+  const d = Math.hypot(x - ARENA.x, z - ARENA.z);
+  return d < ARENA.r + 8 ? h * suave(ARENA.r + 0.6, ARENA.r + 8, d) : h;
+}
+function alturaBase(x, z) {
   if (z < 4) return 0;
   const f = suave(13, 30, z);
   let h = (fbm(x * 0.045 + 3.1, z * 0.045 + 7.7, 3) - 0.5) * ladeiraAmp * f;
@@ -387,6 +461,7 @@ geoTerreno.translate(0, 0, TER_Z0 + TER_Z / 2);
 geoTerreno.setAttribute('color', new T.BufferAttribute(new Float32Array(geoTerreno.attributes.position.count * 3), 3));
 const terreno = new T.Mesh(geoTerreno, new T.MeshLambertMaterial({ vertexColors: true }));
 cena.add(terreno);
+const C_AREIA = new T.Color('#d8bf8a'), C_AREIA2 = new T.Color('#c4a46e');
 const C_GRAMA = new T.Color('#5d9a3c'), C_GRAMA2 = new T.Color('#93a845'), C_TERRA = new T.Color('#a8865a'), C_PATIO = new T.Color('#8c7a5c');
 function gerarTerreno() {
   semente = Math.random() * 1000;
@@ -400,6 +475,10 @@ function gerarTerreno() {
     const dc = Math.abs(x - caminhoX(z));
     if (z > 10) cor.lerp(C_TERRA, (1 - suave(1.2, 3.2, dc)) * 0.75);
     if (z < 12) cor.lerp(C_PATIO, (1 - suave(4, 12, z)) * 0.55);
+    if (ARENA.ativa) {
+      const d = Math.hypot(x - ARENA.x, z - ARENA.z);
+      if (d < ARENA.r + 1.5) { cor.copy(C_AREIA).lerp(C_AREIA2, clamp(fbm(x * 0.3, z * 0.3, 2) * 1.8 - 0.5, 0, 1)); if (d > ARENA.r - 1.2) cor.multiplyScalar(0.82); }
+    }
     const k = 0.9 + ruido(x * 1.3, z * 1.3, 5) * 0.16;
     c.setXYZ(i, cor.r * k, cor.g * k, cor.b * k);
   }
@@ -446,7 +525,9 @@ function carregarModelos(progresso) {
     const arq = LISTA_MODELOS[nome], dados = pacote[arq];
     const falhou = () => { MODELOS[nome] = { partes: [], caixa: new T.Box3(new T.Vector3(), new T.Vector3()) }; progresso(++feitos / nomes.length); ok(); };
     if (!dados) { falhou(); return; }
-    loader.parse(base64ParaBuffer(dados), 'modelos/' + arq.slice(0, arq.lastIndexOf('/') + 1), g => {
+    let buf;
+    try { buf = base64ParaBuffer(dados); } catch (e) { falhou(); return; }
+    loader.parse(buf, 'modelos/' + arq.slice(0, arq.lastIndexOf('/') + 1), g => { try {
       const raiz = g.scene;
       raiz.updateMatrixWorld(true);
       const partes = [];
@@ -473,8 +554,30 @@ function carregarModelos(progresso) {
       MODELOS[nome] = { partes, caixa };
       progresso(++feitos / nomes.length);
       ok();
-    }, falhou);
+    } catch (e) { falhou(); } }, falhou);
   }))));
+}
+
+// Anel de muralhas com 4 portões, torres e bandeiras (modelos Kenney)
+const PORTOES_ARENA = [0, 8, 16, 24];
+function montarArena() {
+  const N = 32, R = ARENA.r;
+  for (let i = 0; i < N; i++) {
+    const a = i * TAU / N, x = ARENA.x + Math.sin(a) * R, z = ARENA.z + Math.cos(a) * R;
+    colocar(PORTOES_ARENA.includes(i) ? 'doorway' : 'wall', x, z, { y: 0, centro: true, rot: a });
+  }
+  for (const i of [4, 12, 20, 28]) {
+    const a = i * TAU / N, x = ARENA.x + Math.sin(a) * (R + 1.6), z = ARENA.z + Math.cos(a) * (R + 1.6);
+    colocar('torreBase', x, z, { y: 0, centro: true, rot: a });
+    colocar('torreTeto', x, z, { y: 1.01 * ESC, centro: true, rot: a });
+  }
+  for (const i of PORTOES_ARENA) {
+    const a = i * TAU / N;
+    for (const s of [-1, 1]) {
+      const aa = a + s * 0.1, x = ARENA.x + Math.sin(aa) * (R - 0.6), z = ARENA.z + Math.cos(aa) * (R - 0.6);
+      colocar('bandeira', x, z, { y: 0, esc: 2.4, rot: a + Math.PI / 2 });
+    }
+  }
 }
 
 // Monta cenário estático: junta todas as cópias por material (poucas chamadas de desenho)
@@ -551,6 +654,7 @@ function montarCenario(modo) {
     colocar('pedrasG', -10.5, BARR_Z + 0.4, { esc: 2.4 });
     colocar('pedrasG', 10.8, BARR_Z, { esc: 2.2, rot: 1.2 });
   }
+  if (ARENA.ativa) montarArena();
   // Pátio entre a muralha e a barricada
   colocar('toco', -4.5, 5.2, { esc: 2.6 });
   colocar('lenha', 5.2, 4.6, { esc: 2.2, rot: 1.1 });
@@ -568,7 +672,8 @@ function montarCenario(modo) {
   colocar('bandeiraLonga', 6, campoZ - 1, { esc: 2.6, rot: Math.PI / 2 });
 
   // Natureza espalhada (evita o caminho e o pátio)
-  const longeDoCaminho = (x, z, d) => Math.abs(x - caminhoX(z)) > d;
+  const foraDaArena = (x, z) => !ARENA.ativa || Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + 4;
+  const longeDoCaminho = (x, z, d) => Math.abs(x - caminhoX(z)) > d && foraDaArena(x, z);
   const arvores = ['pinheiro', 'arvore', 'carvalho', 'arvoreD', 'arvoreC', 'pinheiro'];
   let n = 0, guarda = 0;
   while (n < (CELULAR ? 34 : 48) && guarda++ < 600) {
@@ -953,6 +1058,7 @@ function poseMirar(incl, puxada) {
 
 // ---------- Física compartilhada ----------
 const G = -9.8, PASSO = 1 / 90, ITER = 6, VMAX = 16;
+let iterAtual = ITER;   // cai para 4 ou 3 quando há muitos corpos acordados (sem limite de inimigos)
 const _d = new T.Vector3(), _f = new T.Vector3(), _seg = new T.Vector3(), _v = new T.Vector3(), _vg = new T.Vector3();
 function resolverHastes(pts, hastes) {
   for (let n = 0; n < hastes.length; n++) {
@@ -1208,9 +1314,9 @@ class Boneco {
   fisica(escalaVel) {
     const kb = forcaMusculo(this.moleza) * this.forca, kd = Math.min(0.4, kb * 0.9);
     integrar(this, kb, kd, escalaVel);
-    for (let it = 0; it < ITER; it++) {
+    for (let it = 0; it < iterAtual; it++) {
       resolverHastes(this.pts, this.hastes);
-      if (it === 2 || it === ITER - 1) { this.dobradicas(); this.colisaoTronco(); }
+      if (it === 2 || it === iterAtual - 1) { this.dobradicas(); this.colisaoTronco(); }
       if (!this.afundando) chaoECaixas(this);
     }
   }
@@ -1679,6 +1785,261 @@ function explodir(c) {
 const jogo = { modo: 'muralha', estado: 'menu', pontos: 0, abates: 0, onda: 0, combo: 0, tCombo: 0, portao: 100, chuva: 0, tripla: 3, explosiva: 2, lento: 0, recorde: 0, ouro: 0, aliadosPerdidos: 0, ordem: 'seguir' };
 
 // =====================================================================
+//  EFEITOS (v4): poças de sangue, osso exposto nos cortes, lascas de osso
+//  e pedaços de carne, névoa de sangue, poeira, pausa no impacto (hit stop),
+//  flash no corpo atingido, rastro da arma e sangue na tela
+// =====================================================================
+
+// ---------- Poças de sangue (1 malha instanciada, crescem devagar) ----------
+const TEX_POCA = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(112,6,6,0.94)';
+  g.beginPath(); g.arc(64, 64, 34, 0, TAU); g.fill();
+  for (let i = 0; i < 16; i++) { const a = Math.random() * TAU, d = rnd(14, 34), r = rnd(7, 17); g.beginPath(); g.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0, TAU); g.fill(); }
+  for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, d = rnd(44, 56), r = rnd(1.5, 4.5); g.beginPath(); g.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0, TAU); g.fill(); }
+  const gr = g.createRadialGradient(64, 64, 2, 64, 64, 40);
+  gr.addColorStop(0, 'rgba(45,0,0,0.6)'); gr.addColorStop(1, 'rgba(45,0,0,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 40, 0, TAU); g.fill();
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return t;
+})();
+const MAX_POCAS = CELULAR ? 80 : 140;
+const geoPoca = new T.PlaneGeometry(1, 1); geoPoca.rotateX(-Math.PI / 2);
+const malhaPocas = new T.InstancedMesh(geoPoca, new T.MeshLambertMaterial({ map: TEX_POCA, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MAX_POCAS);
+malhaPocas.instanceMatrix.setUsage(T.DynamicDrawUsage);
+malhaPocas.frustumCulled = false; malhaPocas.renderOrder = 1;
+for (let i = 0; i < MAX_POCAS; i++) malhaPocas.setMatrixAt(i, _escondida);
+cena.add(malhaPocas);
+const POCAS = Array.from({ length: MAX_POCAS }, () => ({ ativa: false, x: 0, y: 0, z: 0, r: 0, rAlvo: 0, vel: 0, rot: 0, corpo: null, suja: false }));
+let proxPoca = 0;
+function poca(x, z, rAlvo, vel, corpo) {
+  if (corpo) for (const p of POCAS) {
+    if (p.ativa && p.corpo === corpo && Math.hypot(p.x - x, p.z - z) < p.r * 0.7 + 0.25) { p.rAlvo = Math.min(2.3, Math.max(p.rAlvo, rAlvo) + rAlvo * 0.2); return p; }
+  }
+  const p = POCAS[proxPoca]; proxPoca = (proxPoca + 1) % MAX_POCAS;
+  p.ativa = true; p.x = x; p.z = z; p.y = chaoEm(x, z) + 0.045 + Math.random() * 0.012;
+  p.r = Math.min(rAlvo, 0.06); p.rAlvo = rAlvo; p.vel = vel || 0.25; p.rot = Math.random() * TAU; p.corpo = corpo || null; p.suja = true;
+  return p;
+}
+const _pq = new T.Quaternion(), _ps = new T.Vector3(), _pp = new T.Vector3(), _pm = new T.Matrix4();
+function atualizarPocas(dt) {
+  let mudou = false;
+  for (let i = 0; i < MAX_POCAS; i++) {
+    const p = POCAS[i];
+    if (!p.ativa) continue;
+    if (p.r < p.rAlvo) { p.r = Math.min(p.rAlvo, p.r + p.vel * dt); p.suja = true; }
+    if (!p.suja) continue;
+    p.suja = false; mudou = true;
+    _pq.setFromAxisAngle(_eixoY, p.rot);
+    _ps.set(p.r * 2, 1, p.r * 2);
+    malhaPocas.setMatrixAt(i, _pm.compose(_pp.set(p.x, p.y, p.z), _pq, _ps));
+  }
+  if (mudou) malhaPocas.instanceMatrix.needsUpdate = true;
+}
+function limparPocas() {
+  for (let i = 0; i < MAX_POCAS; i++) { POCAS[i].ativa = false; POCAS[i].corpo = null; malhaPocas.setMatrixAt(i, _escondida); }
+  malhaPocas.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- Osso exposto no coto e no pedaço arrancado ----------
+const GEO_COTO = (() => {
+  const pintar = (g, hex) => {
+    const c = new T.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new T.BufferAttribute(a, 3));
+    return g;
+  };
+  const carne = pintar(new T.CylinderGeometry(0.066, 0.07, 0.022, 10), '#8e140f'); carne.translate(0, 0.0, 0);
+  const miolo = pintar(new T.CylinderGeometry(0.05, 0.05, 0.026, 9), '#4a0303'); miolo.translate(0, 0.004, 0);
+  const osso = pintar(new T.CylinderGeometry(0.021, 0.025, 0.075, 7), '#efe5cc'); osso.translate(0, 0.045, 0);
+  const ponta = pintar(new T.ConeGeometry(0.027, 0.04, 5), '#f7f0dc'); ponta.rotateX(Math.PI); ponta.translate(0, 0.088, 0);
+  const lasca = pintar(new T.ConeGeometry(0.012, 0.045, 4), '#f2ead4'); lasca.translate(0.016, 0.1, 0.004);
+  return T.BufferGeometryUtils.mergeBufferGeometries([carne, miolo, osso, ponta, lasca], false);
+})();
+const MAT_COTO = new T.MeshLambertMaterial({ vertexColors: true });
+const _cotoY = new T.Vector3(0, 1, 0), _cotoD = new T.Vector3();
+function poeCoto(osso, pos, dir, esc) {
+  const m = new T.Mesh(GEO_COTO, MAT_COTO);
+  m.position.copy(pos);
+  m.quaternion.setFromUnitVectors(_cotoY, _cotoD.copy(dir).normalize());
+  m.scale.setScalar(esc);
+  osso.add(m);
+  return m;
+}
+// chamar ANTES de b.cortar(nome): usa a posição do osso no quadro do pai
+function ossoExposto(b, nome) {
+  const ob = b.ossos[nome], pai = ob && ob.parent;
+  if (!pai || !pai.isBone) return;
+  const off = ob.position.clone();
+  if (off.lengthSq() < 1e-6) return;
+  const dir = off.clone().normalize();
+  const ch = b.cadeias.find(c => c[0] === nome);
+  const esc = nome === 'Head' ? 1.05 * b.k : clamp((ch ? ch[4] : 0.06 * b.k) / 0.065, 0.6, 1.6);
+  poeCoto(pai, off, dir, esc);                                   // no corpo: o osso aponta para fora do coto
+  poeCoto(ob, new T.Vector3(), dir.negate(), esc * 0.95);        // no pedaço: aponta de volta
+}
+
+// ---------- Lascas de osso, pedaços de carne, névoa e poeira ----------
+const lascas = new Particulas(CELULAR ? 140 : 240, 0.065, true);
+const C_OSSO = new T.Color('#f3ead4'), C_OSSO2 = new T.Color('#d9caa6'), C_CARNE = new T.Color('#7a0d0a'), C_CARNE2 = new T.Color('#a8231a');
+const C_NEVOA = new T.Color('#9b0e0e'), C_POEIRA = new T.Color('#b8a27c');
+function lascasOsso(p, dir, n, carne) {
+  for (let i = 0; i < n; i++) {
+    const f = rnd(1.2, 3.4), osso = !carne || Math.random() < 0.45;
+    lascas.emitir(p.x, p.y, p.z, (dir ? dir.x * f : 0) + rnd(-1.8, 1.8), rnd(1.2, 3.8), (dir ? dir.z * f : 0) + rnd(-1.8, 1.8), rnd(4, 8),
+      osso ? (Math.random() < 0.5 ? C_OSSO : C_OSSO2) : (Math.random() < 0.5 ? C_CARNE : C_CARNE2));
+  }
+}
+function nevoaSangue(p, n) {
+  for (let i = 0; i < n; i++) fogo.emitir(p.x + rnd(-0.1, 0.1), p.y + rnd(-0.1, 0.1), p.z + rnd(-0.1, 0.1), rnd(-0.9, 0.9), rnd(0.1, 0.9), rnd(-0.9, 0.9), rnd(0.35, 0.7), C_NEVOA);
+}
+function poeira(p, n) {
+  const y = chaoEm(p.x, p.z) + 0.05;
+  for (let i = 0; i < n; i++) fogo.emitir(p.x + rnd(-0.3, 0.3), y, p.z + rnd(-0.3, 0.3), rnd(-1.1, 1.1), rnd(0.05, 0.5), rnd(-1.1, 1.1), rnd(0.5, 0.9), C_POEIRA);
+}
+// explosão de carne: decapitação, cabeça esmagada, membro arrancado
+function explosaoGore(p, dir, forte) {
+  jatoSangue(p, dir, forte ? 46 : 26, forte ? 4.6 : 3.4);
+  nevoaSangue(p, forte ? 12 : 6);
+  lascasOsso(p, dir, forte ? 16 : 8, true);
+  poca(p.x + (dir ? dir.x * 0.6 : 0), p.z + (dir ? dir.z * 0.6 : 0), forte ? 0.75 : 0.45, 0.5, null);
+}
+
+// ---------- Pausa no impacto (hit stop) e flash no corpo ----------
+let hitStopAte = 0;
+function pararGolpe(ms) { if (!MOVIMENTO_REDUZIDO) hitStopAte = Math.max(hitStopAte, performance.now() + ms); }
+function escalaHitStop() { return performance.now() < hitStopAte ? 0.06 : 1; }
+function piscarCorpo(b, forte) {
+  if (!b.malha) return;
+  if (!b.matFlash) b.matFlash = MAT_BONECO.clone();
+  b.matFlash.emissive.setRGB(forte ? 0.9 : 0.6, forte ? 0.75 : 0.5, forte ? 0.7 : 0.45);
+  b.malha.material = b.matFlash;
+  b.tFlash = forte ? 0.09 : 0.06;
+}
+
+// ---------- Rastro da arma (poucos, reutilizados) ----------
+const N_RASTRO = 10;
+class Rastro {
+  constructor() {
+    this.base = Array.from({ length: N_RASTRO }, () => new T.Vector3());
+    this.ponta = Array.from({ length: N_RASTRO }, () => new T.Vector3());
+    this.pos = new Float32Array(N_RASTRO * 2 * 3);
+    const idx = [];
+    for (let i = 0; i < N_RASTRO - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    this.geo = new T.BufferGeometry();
+    this.geo.setAttribute('position', new T.BufferAttribute(this.pos, 3));
+    this.geo.setIndex(idx);
+    this.mat = new T.MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, fog: false });
+    this.obj = new T.Mesh(this.geo, this.mat); this.obj.frustumCulled = false; this.obj.visible = false; this.obj.renderOrder = 3;
+    cena.add(this.obj);
+    this.dono = null; this.n = 0;
+  }
+  soltar() { this.dono = null; this.n = 0; this.mat.opacity = 0; this.obj.visible = false; }
+}
+const RASTROS = Array.from({ length: CELULAR ? 3 : 5 }, () => new Rastro());
+const _rb = new T.Vector3(), _rp = new T.Vector3();
+function golpeandoAgora(b) { return b.vivo() && b.estado === 'ativo' && !b.semArma && b.anexado.has('RightHand') && b.ataqueF > 0.28 && b.ataqueF < 0.8; }
+function atualizarRastros(dt) {
+  // distribui: herói primeiro, depois quem golpeia perto dele
+  for (const r of RASTROS) if (r.dono && (r.dono.afundando || !BONECOS.includes(r.dono))) r.soltar();
+  const centro = jogador ? jogador.pts[P.pelvis] : null;
+  for (const b of BONECOS) {
+    if (!golpeandoAgora(b) || RASTROS.some(r => r.dono === b)) continue;
+    if (b !== jogador && (!centro || b.pts[P.pelvis].distanceTo(centro) > 12)) continue;
+    const livre = RASTROS.find(r => !r.dono || (r.mat.opacity <= 0.01 && !golpeandoAgora(r.dono)));
+    if (livre) { livre.soltar(); livre.dono = b; }
+  }
+  for (const r of RASTROS) {
+    const b = r.dono;
+    if (!b) continue;
+    const ativo = golpeandoAgora(b);
+    if (ativo) {
+      const mao = b.ossos.RightHand, k = b.k, alc = b.M.pontaArma || 0.9 * k;
+      _rb.set(0, -0.07 * k, alc * 0.4).applyMatrix4(mao.matrixWorld);
+      _rp.set(0, -0.07 * k, alc * 1.02).applyMatrix4(mao.matrixWorld);
+      for (let i = N_RASTRO - 1; i > 0; i--) { r.base[i].copy(r.base[i - 1]); r.ponta[i].copy(r.ponta[i - 1]); }
+      r.base[0].copy(_rb); r.ponta[0].copy(_rp);
+      if (r.n === 0) for (let i = 1; i < N_RASTRO; i++) { r.base[i].copy(_rb); r.ponta[i].copy(_rp); }
+      r.n = Math.min(N_RASTRO, r.n + 1);
+      r.mat.opacity = Math.min(b.golpePesado ? 0.62 : 0.45, r.mat.opacity + dt * 8);
+      r.mat.color.setHex(b.golpePesado || b.tipo === 'bruto' ? 0xffd9b0 : 0xfff6e8);
+    } else {
+      r.mat.opacity = Math.max(0, r.mat.opacity - dt * 5);
+      if (r.mat.opacity <= 0) { r.soltar(); continue; }
+    }
+    for (let i = 0; i < N_RASTRO; i++) {
+      const t = i / (N_RASTRO - 1);
+      _rb.lerpVectors(r.base[i], r.ponta[i], t * 0.85);   // a cauda afina
+      r.pos.set([_rb.x, _rb.y, _rb.z, r.ponta[i].x, r.ponta[i].y, r.ponta[i].z], i * 6);
+    }
+    r.geo.attributes.position.needsUpdate = true;
+    r.obj.visible = true;
+  }
+}
+
+// ---------- Sangue na tela ----------
+const sangueTela = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const borda = () => { const lado = Math.floor(Math.random() * 4), t = Math.random() * 256; return lado === 0 ? [t, rnd(0, 40)] : lado === 1 ? [t, 256 - rnd(0, 40)] : lado === 2 ? [rnd(0, 40), t] : [256 - rnd(0, 40), t]; };
+  for (let i = 0; i < 26; i++) {
+    const [x, y] = borda(), r = rnd(6, 26);
+    g.fillStyle = 'rgba(' + Math.floor(rnd(95, 150)) + ',0,0,' + rnd(0.55, 0.85).toFixed(2) + ')';
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + rnd(-r * 1.8, r * 1.8), y + rnd(-r * 1.8, r * 1.8), rnd(1.5, r * 0.35), 0, TAU); g.fill(); }
+    if (y < 60 && Math.random() < 0.6) { g.fillRect(x - 2, y, rnd(2.5, 5), rnd(20, 70)); }
+  }
+  const el = document.createElement('div');
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;background-size:100% 100%;background-repeat:no-repeat;mix-blend-mode:multiply;';
+  el.style.backgroundImage = 'url(' + c.toDataURL() + ')';
+  canvas.insertAdjacentElement('afterend', el);
+  return { el, v: 0, escrito: -1 };
+})();
+function sangueNaTela(f) { sangueTela.v = Math.max(sangueTela.v, f); }
+function atualizarSangueTela(dt) {
+  sangueTela.v = Math.max(0, sangueTela.v - dt * 0.45);
+  const v = Math.round(sangueTela.v * 50) / 50;
+  if (v !== sangueTela.escrito) { sangueTela.escrito = v; sangueTela.el.style.opacity = String(v); }
+}
+// o herói perto de um golpe brutal leva respingos (mais forte em primeira pessoa)
+function respingarPerto(p, forca) {
+  if (!jogador || !jogador.ehHeroi) return;
+  const d = jogador.pts[P.head].distanceTo(p);
+  if (d < 2.2) sangueNaTela((primeiraPessoa ? 0.85 : 0.35) * forca * (1 - d / 2.6));
+}
+
+// ---------- Atualização por quadro ----------
+function atualizarEfeitos(dt) {
+  atualizarPocas(dt);
+  lascas.atualizar(dt, true, false);
+  atualizarRastros(dt);
+  atualizarSangueTela(dt);
+  for (const b of BONECOS) {
+    if (b.tFlash > 0) { b.tFlash -= dt; if (b.tFlash <= 0) b.malha.material = MAT_BONECO; }
+    if (b.reacaoT > 0) b.reacaoT = Math.max(0, b.reacaoT - dt);
+    if (b.afundando) continue;
+    const pel = b.pts[P.pelvis];
+    // rastro de gotas de quem sangra
+    if (b.vivo() && b.sangria > 0.04) {
+      b.tGota = (b.tGota || 0) - dt;
+      if (b.tGota <= 0) { b.tGota = rnd(0.5, 1.1) / Math.min(3, 1 + b.sangria); poca(pel.x + rnd(-0.25, 0.25), pel.z + rnd(-0.25, 0.25), 0.1 + Math.min(0.35, b.sangria * 0.3), 0.4, null); }
+    }
+    // poça grande embaixo de quem morreu ou caiu sem levantar
+    if (!b.pocaFeita && ((b.estado === 'morto' && b.tMorto > 0.5) || (b.naoLevanta && b.estado === 'caido' && b.tEstado > 1))) {
+      b.pocaFeita = true;
+      const ch = b.pts[P.chest];
+      if (ch.y - chaoEm(ch.x, ch.z) < 0.6) poca((ch.x + pel.x) / 2, (ch.z + pel.z) / 2, (0.55 + Math.random() * 0.35) * b.k + Math.min(0.6, b.sangria * 0.4), 0.11, b);
+    }
+  }
+}
+function limparEfeitos() {
+  limparPocas(); lascas.limpar();
+  for (const r of RASTROS) r.soltar();
+  sangueTela.v = 0; hitStopAte = 0;
+}
+
+// =====================================================================
 //  FERIMENTOS: 3 níveis por região do corpo
 //    raso     → arranhão, hematoma, corte na pele (quase sem efeito)
 //    médio    → sangra; pode quebrar osso ou cortar nervo; concussão
@@ -1818,7 +2179,7 @@ function atualizarMarcas(dt) {
   for (const mm of MALHAS_FERIDA) mm.instanceMatrix.needsUpdate = true;
 }
 function faisca(p) {
-  for (let i = 0; i < 9; i++) fogo.emitir(p.x, p.y, p.z, rnd(-2.5, 2.5), rnd(0.5, 3), rnd(-2.5, 2.5), rnd(0.15, 0.35), C_FOGO[0]);
+  for (let i = 0; i < 16; i++) fogo.emitir(p.x, p.y, p.z, rnd(-2.5, 2.5), rnd(0.5, 3), rnd(-2.5, 2.5), rnd(0.15, 0.35), C_FOGO[0]);
 }
 
 // ---------- Regiões ----------
@@ -1888,6 +2249,8 @@ function hemiplegia(b, s, r) {
 }
 function fraturar(b, osso, zona, s, r) {
   b.fraturas.add(osso);
+  const ch = b.cadeias.find(c => c[0] === osso);
+  if (ch) { const pm = _tf.lerpVectors(b.pts[ch[2]], b.pts[ch[3]], 0.5); lascasOsso(pm, null, 5, false); som('madeira', 0.45); }
   fraquejar(b, PTS_MEMBRO[zona](s), 0.3);
   if (zona === 'coxa' || zona === 'canela') {
     b.lentidao = Math.min(b.lentidao, 0.45);
@@ -1925,21 +2288,39 @@ function sangrar(b, q, arterial) {
 // Arranca um osso (e o que vem depois): usado pelos ferimentos profundos
 function cortarMembro(b, nome, fonte) {
   const ch = b.cadeias.find(c => c[0] === nome);
-  if (!ch) return false;
+  if (!ch || !b.anexado.has(nome) || !CORTAVEIS.has(nome)) return false;
   const pontoCorte = b.pts[ch[2]];
+  ossoExposto(b, nome);
   const ped = b.cortar(nome);
   if (!ped) return false;
-  som('corte', 0.9);
+  som('corte', 1); som('carne', 0.8);
   _d.subVectors(ped.pts[1] || ped.pts[0], pontoCorte).normalize();
-  jatoSangue(pontoCorte, _d, 16, 3.2);
-  esguichar(pontoCorte, 1.6);
-  esguichar(ped.pts[0], 1.1);
-  empurrarCorpo(ped, ped.pts[0], _d, 3.5);
-  if (b.efeitos) b.efeitos.add(nome === 'Head' ? 'decapitado' : 'amputação');
+  const cabeca = nome === 'Head';
+  explosaoGore(pontoCorte, _d, cabeca);
+  esguichar(pontoCorte, cabeca ? 3.2 : 2.6);
+  esguichar(ped.pts[0], 1.6);
+  poca(pontoCorte.x, pontoCorte.z, cabeca ? 0.5 : 0.35, 0.3, b);
+  empurrarCorpo(ped, ped.pts[0], _d, cabeca ? 5.5 : 4.5);
+  piscarCorpo(b, true);
+  respingarPerto(pontoCorte, cabeca ? 1 : 0.7);
+  if (b.efeitos) b.efeitos.add(cabeca ? 'decapitado' : 'amputação');
+  if (fonte === 'jogador') { pararGolpe(cabeca ? 150 : 110); tremor = Math.max(tremor, cabeca ? 0.3 : 0.18); }
   if (fonte === 'jogador' && b.time === 'inimigo') {
     jogo.pontos += 25;
-    if (nome === 'Head') estalo('DECAPITADO!');
+    if (cabeca) { estalo('DECAPITADO!'); jogo.lento = Math.max(jogo.lento, 0.4); }
   }
+  return ped;
+}
+// cabeça esmagada: a cabeça estoura em sangue e lascas de osso
+function esmagarCabeca(b, fonte, dir) {
+  if (!b.anexado.has('Head')) return false;
+  const p = b.pts[P.head].clone();
+  const ped = cortarMembro(b, 'Head', fonte);
+  if (!ped) return false;
+  ped.esconder();
+  explosaoGore(p, dir, true);
+  lascasOsso(p, dir, 14, false);
+  if (fonte === 'jogador') estalo('CABEÇA ESMAGADA!');
   return true;
 }
 
@@ -1952,9 +2333,9 @@ function ferir(b, osso, ponto, dir, energia, golpe, fonte) {
   b.ultimaFonte = fonte;
   const zona = zonaDe(b, osso, ponto);
   const prot = protecao(b, zona, golpe);
-  const e = energia * rnd(0.75, 1.25) * prot.f * (b.ehHeroi ? 0.6 : 1);   // o herói aguenta mais
+  const e = energia * rnd(0.75, 1.25) * prot.f * (b.ehHeroi ? (jogo.arena ? 0.45 : 0.6) : 1);   // o herói aguenta mais
   const nivel = e < 0.55 ? 0 : e < 1.35 ? 1 : 2;
-  const r = { zona, nivel, efeitos: [], desviou: false };
+  const r = { zona, nivel, efeitos: [], desviou: false, dir };
   if (prot.metal && nivel === 0 && golpe !== 'explosao' && Math.random() < 0.6) {
     faisca(ponto); som('metal', 0.7);
     r.desviou = true; r.nivel = -1;
@@ -1962,7 +2343,12 @@ function ferir(b, osso, ponto, dir, energia, golpe, fonte) {
     return r;
   }
   criarMarca(b, osso, ponto, nivel, golpe === 'impacto');
-  if (dir) jatoSangue(ponto, dir, [2, 7, 13][nivel], [1.2, 2.2, 3.2][nivel]);
+  if (dir) jatoSangue(ponto, dir, [4, 12, 24][nivel], [1.4, 2.6, 3.8][nivel]);
+  if (nivel === 2) { nevoaSangue(ponto, 4); if (zona !== 'abdomen') lascasOsso(ponto, dir, 4, true); }
+  piscarCorpo(b, nivel === 2);
+  if (dir) { reagir(b, dir, 0.25 + nivel * 0.12); }
+  if (fonte === 'jogador') pararGolpe([45, 70, 100][nivel]);
+  if (nivel > 0) respingarPerto(ponto, nivel === 2 ? 0.6 : 0.3);
   if (golpe !== 'explosao') som(nivel === 2 ? 'corte' : 'carne', 0.4 + nivel * 0.3);
   // arqueiro da muralha: só corações (sem perder membros, para o jogo seguir)
   if (b.tipo === 'jogador') {
@@ -1974,7 +2360,7 @@ function ferir(b, osso, ponto, dir, energia, golpe, fonte) {
     return r;
   }
   aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r);
-  if (b.ehHeroi) { piscarDano(); if (nivel > 0) som('dor', 0.7); b.efeitosRecentes = r.efeitos[0] || (nivel === 0 ? 'ferimento raso' : 'ferimento ' + (nivel === 1 ? 'médio' : 'profundo') + ' no ' + NOME_ZONA[zona]); atualizarHud(); }
+  if (b.ehHeroi) { piscarDano(); sangueNaTela(nivel === 0 ? 0.2 : nivel === 1 ? 0.45 : 0.75); if (nivel > 0) som('dor', 0.7); b.efeitosRecentes = r.efeitos[0] || (nivel === 0 ? 'ferimento raso' : 'ferimento ' + (nivel === 1 ? 'médio' : 'profundo') + ' no ' + NOME_ZONA[zona]); atualizarHud(); }
   if (vivo && b.vivo()) {
     if (b.vida <= 0) morrer(b, fonte, zona === 'cerebro', r.efeitos[0]);
     else if (b.naoLevanta) incapacitar(b, fonte, r.efeitos[0]);
@@ -1996,7 +2382,8 @@ function aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r) {
         efeitoDe(b, r, 'concussão');
         if (Math.random() < 0.25) hemiplegia(b, Math.random() < 0.5 ? 'L' : 'R', r);
       } else {
-        if (corte && Math.random() < 0.4 && b.anexado.has('Head')) { cortarMembro(b, 'Head', fonte); efeitoDe(b, r, 'decapitado'); }
+        if (corte && Math.random() < 0.6 && b.anexado.has('Head')) { cortarMembro(b, 'Head', fonte); efeitoDe(b, r, 'decapitado'); }
+        else if (impacto && Math.random() < 0.5 && esmagarCabeca(b, fonte, r.dir)) efeitoDe(b, r, 'cabeça esmagada');
         else efeitoDe(b, r, impacto ? 'crânio esmagado' : 'cérebro atingido');
         b.vida = 0;
       }
@@ -2007,7 +2394,7 @@ function aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r) {
         if (Math.random() < 0.35) { sangrar(b, 0.55, true); efeitoDe(b, r, 'artéria do pescoço'); }
         else if (Math.random() < 0.15) paralisia(b, 'total', r);
         else sangrar(b, 0.1);
-      } else if (corte && Math.random() < 0.55 && b.anexado.has('Head')) {
+      } else if (corte && Math.random() < 0.7 && b.anexado.has('Head')) {
         cortarMembro(b, 'Head', fonte); efeitoDe(b, r, 'decapitado'); b.vida = 0;
       } else {
         b.vida -= 1.5; sangrar(b, 1.6, true); efeitoDe(b, r, 'garganta cortada');
@@ -2043,8 +2430,8 @@ function aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r) {
         const arranca = corte || (fura && (zona === 'mao' || zona === 'pe' || zona === 'antebraco' || zona === 'canela') && Math.random() < 0.45);
         if (arranca && CORTAVEIS.has(osso)) {
           const x = Math.random();
-          if (x < 0.55) { sangrar(b, 0.6, true); cortarMembro(b, osso, fonte); efeitoDe(b, r, 'amputado'); }
-          else if (x < 0.85) { pendurar(b, osso, zona, s, r); sangrar(b, 0.45, true); }
+          if (x < 0.66) { sangrar(b, 0.6, true); cortarMembro(b, osso, fonte); efeitoDe(b, r, 'amputado'); }
+          else if (x < 0.88) { pendurar(b, osso, zona, s, r); sangrar(b, 0.45, true); }
           else { fraturar(b, osso, zona, s, r); nervo(b, zona, s, r); sangrar(b, 0.35, true); efeitoDe(b, r, 'osso cortado'); }
         } else {
           fraturar(b, osso, zona, s, r);
@@ -2070,6 +2457,7 @@ function contarAbate(b, fonte, cabeca, motivo) {
     jogo.pontos += b.D.pontos * Math.min(jogo.combo, 6) + (cabeca ? 50 : 0);
     jogo.chuva = Math.min(8, jogo.chuva + 1);
     jogo.ouro += 10;
+    if (jogo.arena && jogador && emCombate(jogador)) jogador.vida = Math.min(jogador.D.vida, jogador.vida + 0.45);   // adrenalina da arena
     if (motivo === 'execução') { estalo('EXECUÇÃO!'); jogo.lento = 0.7; }
     else if (cabeca && motivo !== 'decapitado') { estalo('NA CABEÇA!'); jogo.lento = 0.55; }
     else if (MENSAGEM[motivo]) estalo(MENSAGEM[motivo]);
@@ -2091,7 +2479,21 @@ function incapacitar(b, fonte, motivo) {
   b.naoLevanta = true;
   if (b.estado === 'ativo' || b.estado === 'levantando') { b.estado = 'caido'; b.tEstado = 0; b.forca = 0; b.vel = 0; b.ataqueF = 0; }
   contarAbate(b, fonte, false, motivo);
-  if (b.ehHeroi) fimDeJogo('heroi');
+  if (b.ehHeroi) {
+    // adrenalina: o herói se arrasta e levanta em 5 s, a não ser que tenha perdido uma perna
+    const pernas = ['LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'].every(n => b.anexado.has(n));
+    if (pernas) { if (!(b.tAdrenalina > 0)) { b.tAdrenalina = 5; aviso('Levante!', 'O herói está no chão: aguente 5 segundos', 1800); } }
+    else fimDeJogo('heroi');
+  }
+}
+function recuperarHeroi(b) {
+  b.naoLevanta = false; b.paralisia = null; b.hemi = null; b.tAdrenalina = 0;
+  for (let i = 0; i < NP; i++) if (!b.fora[i]) b.fraqueza[i] = Math.max(b.fraqueza[i], 0.7);
+  b.lentidao = Math.max(b.lentidao, 0.7);
+  if (b.anexado.has('RightHand')) b.semArma = false;
+  if (b.efeitos) { b.efeitos.delete('coluna: pernas paralisadas'); b.efeitos.delete('paralisia total'); b.efeitos.add('levantou na raça'); }
+  b.levantar();
+  estalo('DE PÉ!');
 }
 function atualizarSangramento(dt) {
   for (const b of BONECOS) {
@@ -2165,13 +2567,56 @@ function poseChute(f) {
   return { RightUpLeg: [k.c, 0, 0], RightLeg: [k.j, 0, 0], RightFoot: [-0.3, 0, 0], Spine: [k.s, 0, 0] };
 }
 
+// ---------- Animação extra (v4): avanço no golpe, braço que contrabalança, reação ao golpe, guarda ----------
+const POSE_GUARDA = { RightArm: [-0.95, 0, -0.28], RightForeArm: [-1.25, 0, 0], RightHand: [0.2, 0, 0] };
+const BRACO_ARMA = ['RightArm', 'RightForeArm', 'RightHand'];
+const _rf = new T.Vector3(), _rl = new T.Vector3();
+// guarda a direção do golpe no quadro do corpo (frente/lado) para a pose de reação
+function reagir(b, dir, forca) {
+  if (!b.vivo() || b.raizFixa) return;
+  _rf.set(Math.sin(b.rumo), 0, Math.cos(b.rumo)); _rl.set(Math.cos(b.rumo), 0, -Math.sin(b.rumo));
+  b.reacaoF = clamp(dir.x * _rf.x + dir.z * _rf.z, -1, 1);
+  b.reacaoL = clamp(dir.x * _rl.x + dir.z * _rl.z, -1, 1);
+  b.reacaoMax = Math.min(0.75, Math.max(b.reacaoT > 0 ? b.reacaoMax : 0, forca));
+  b.reacaoT = 0.38;
+}
+function somar(pose, nome, dx, dy, dz) { const a = pose[nome] || ZERO3; pose[nome] = [a[0] + dx, a[1] + dy, a[2] + dz]; }
+function posturaExtra(b, pose, dt) {
+  pose = Object.assign({}, pose);
+  // golpe: o corpo avança na hora do impacto e o braço livre vai para trás
+  if (b.ataqueF > 0) {
+    const f = b.ataqueF, w = suave(0.25, 0.5, f) * (1 - suave(0.62, 1, f)), prep = suave(0, 0.35, f) * (1 - suave(0.38, 0.55, f));
+    const q = pose._quadril || ZERO3, forte = b.golpePesado ? 1.7 : b.tipo === 'bruto' ? 1.4 : 1;
+    pose._quadril = [q[0], q[1] - 0.05 * w * forte, q[2] + (0.14 * w - 0.05 * prep) * forte * b.k];
+    somar(pose, 'Head', -0.15 * w, 0, 0);
+    if (!b.temEscudo && !b.D.arco) { somar(pose, 'LeftArm', 0.75 * w - 0.35 * prep, 0, 0.25 * w); somar(pose, 'LeftForeArm', -0.5 * w, 0, 0); }
+  }
+  // reação: o tronco dobra para longe do golpe, cabeça chicoteia, braços abrem
+  if (b.reacaoT > 0) {
+    const w = Math.pow(b.reacaoT / 0.38, 1.5) * b.reacaoMax;
+    somar(pose, 'Spine', 0.55 * w * b.reacaoF, 0, -0.35 * w * b.reacaoL);
+    somar(pose, 'Chest', 0.35 * w * b.reacaoF, 0.25 * w * b.reacaoL, -0.25 * w * b.reacaoL);
+    somar(pose, 'Head', 0.7 * w * b.reacaoF, 0, -0.4 * w * b.reacaoL);
+    somar(pose, 'LeftArm', 0, 0, 0.7 * w); somar(pose, 'RightArm', 0, 0, -0.7 * w);
+  }
+  // guarda: arma levantada quando o inimigo está perto e não está golpeando
+  const perto = b.alvo && b.alvo.vivo() && !b.D.arco && !b.semArma && b.ataqueF <= 0 && b.chuteF <= 0 && b.vel < 1.8 && b.alvo.raiz.distanceTo(b.raiz) < 3.6 * b.k;
+  b.guarda = mix(b.guarda || 0, perto ? 1 : 0, Math.min(1, dt * 6));
+  if (b.guarda > 0.02 && b.ataqueF <= 0) { pose = misturar(pose, POSE_GUARDA, b.guarda * 0.8, BRACO_ARMA); somar(pose, 'Spine', 0.1 * b.guarda, 0, 0); }
+  return pose;
+}
+
 const IA = {};
 Boneco.prototype.controlar = function (dt) {
   this.tempo += dt; this.tEstado += dt; this.carencia = Math.max(0, this.carencia - dt);
   if (this.estado === 'morto') { this.forca = 0; return; }
   if (this.estado === 'caido') {
     this.forca = 0;
-    if (this.naoLevanta) { if (this.tEstado > 35) morrer(this, this.ultimaFonte, false, 'sangrou'); return; }
+    if (this.naoLevanta) {
+      if (this.ehHeroi && this.tAdrenalina > 0) { this.tAdrenalina -= dt; if (this.tAdrenalina <= 0) recuperarHeroi(this); return; }
+      if (this.tEstado > 35) morrer(this, this.ultimaFonte, false, 'sangrou');
+      return;
+    }
     if (this.tEstado > 2.2) this.levantar();
   } else if (this.estado === 'levantando') {
     this.forca = suave(0.1, 1.3, this.tEstado);
@@ -2195,7 +2640,7 @@ Boneco.prototype.controlar = function (dt) {
     const altQ = pel.y - chaoEm(pel.x, pel.z);
     const desvio = this.pts[P.chest].distanceTo(this.alvos[P.chest]);
     if (this.carencia <= 0 && (_tu.y < 0.45 || altQ < 0.42 * this.k || desvio > 0.36 * this.k)) this.tQueda += dt; else this.tQueda = 0;
-    if (this.tQueda > 0.15) { this.estado = 'caido'; this.tEstado = 0; this.forca = 0; this.vel = 0; this.ataqueF = 0; this.chuteF = 0; }
+    if (this.tQueda > 0.15) { this.estado = 'caido'; this.tEstado = 0; this.forca = 0; this.vel = 0; this.ataqueF = 0; this.chuteF = 0; poeira(this.pts[P.pelvis], 5); som('chao', 0.5); }
   }
   if (this.estado === 'caido') return;
   const w1 = suave(1.5, 3.0, this.vel), w0 = Math.min(1, this.vel / 1.4);
@@ -2208,6 +2653,7 @@ Boneco.prototype.controlar = function (dt) {
   if (this.chuteF > 0) pose = misturar(pose, poseChute(this.chuteF), 1, PERNA_D);
   if (this.temEscudo) pose = misturar(pose, POSE_ESCUDO, 1, BRACO_E);
   if (this.D.arco && this.acao === 'mirar') pose = misturar(pose, poseMirar(this.inclMira, this.puxada), 1, BRACOS_ARCO);
+  if (!this.raizFixa) pose = posturaExtra(this, pose, dt);
   this.poseFantasma(pose);
 };
 
@@ -2216,6 +2662,14 @@ function atualizarAtaque(b, dt) {
   if (b.acao !== 'atacar' && b.ataqueF <= 0) return;
   const f0 = b.ataqueF, cad = b.golpePesado ? b.D.cadencia * 1.7 : b.D.cadencia;
   b.ataqueF += dt / cad;
+  if (b.anexado.has('RightHand') && dt > 0) {
+    const mao = b.ossos.RightHand;
+    _pd.set(0, -0.07 * b.k, b.M.pontaArma || 0.9 * b.k).applyMatrix4(mao.matrixWorld);
+    if (!b.pontaAnt) b.pontaAnt = _pd.clone();
+    const v = b.pontaAnt.distanceTo(_pd) / dt;
+    b.velPonta = f0 <= 0.002 ? 0 : mix(b.velPonta || 0, v, 0.5);
+    b.pontaAnt.copy(_pd);
+  }
   const momento = b.golpePesado ? 0.56 : b.M.arma === 'lanca' ? 0.53 : 0.5;
   if (f0 < momento && b.ataqueF >= momento) golpear(b);
   if (b.ataqueF >= 1) { b.ataqueF = 0; b.golpePesado = false; }
@@ -2226,7 +2680,9 @@ function golpear(b) {
   if (b.semArma) return;
   if (b.noPortao) { danoPortao(b.D.dano, b); return; }
   const k = b.k, M = b.M, pesado = !!b.golpePesado, bruto = b.tipo === 'bruto';
-  const energia = (b.D.golpe || 1) * b.golpeMult * (pesado ? 1.9 : 1);
+  // dano pelo impulso: quanto mais rápida a ponta da arma e o corpo, mais fundo o corte
+  const impulso = clamp(0.6 + (b.velPonta || 0) / 9 + b.vel * 0.08, 0.75, b.ehHeroi ? 1.75 : 1.3);
+  const energia = (b.D.golpe || 1) * b.golpeMult * (pesado ? 1.9 : 1) * impulso * (b.ehHeroi && jogo.arena ? 1.2 : 1);
   const golpe = M.golpeArma || 'corte';
   const mao = b.ossos.RightHand;
   _pc.set(0, -0.07 * k, M.ferirArma || 0.15 * k).applyMatrix4(mao.matrixWorld);
@@ -2238,7 +2694,7 @@ function golpear(b) {
     if (o === b || !inimigo(o) || o.afundando || candidatos.includes(o)) continue;
     if (o.pts[P.pelvis].distanceTo(b.pts[P.pelvis]) < 2.4 * k) candidatos.push(o);
   }
-  const maxAcertos = pesado ? 3 : bruto ? 2 : 1;
+  const maxAcertos = pesado ? 4 : bruto ? 3 : 1;
   let acertos = 0;
   for (const alvo of candidatos) {
     if (acertos >= maxAcertos) break;
@@ -2263,7 +2719,7 @@ function golpear(b) {
       continue;
     }
     som('metal', 0.5);
-    empurrarCorpo(alvo, ponto, dir, pesado ? 10 : bruto ? 8 : 4.5);
+    empurrarCorpo(alvo, ponto, dir, (pesado ? 13 : bruto ? 11 : 5.5) * Math.min(1.3, impulso));
     if (pesado || bruto) { alvo.tonto = Math.max(alvo.tonto, 0.8); tremor = Math.max(tremor, b.ehHeroi || jogo.modo === 'muralha' ? 0.18 : 0.06); }
     ferir(alvo, osso, ponto, dir, energia, golpe, fonteDe(b));
   }
@@ -2497,7 +2953,7 @@ function garantirAliados() {
 function iniciarOnda() {
   jogo.onda++;
   jogo.restante = 5 + jogo.onda * 3;
-  jogo.maxSimult = Math.min(CELULAR ? 8 : 10, 4 + Math.ceil(jogo.onda / 2));
+  jogo.maxSimult = 4 + jogo.onda * 2;   // sem teto: cresce a cada onda
   jogo.tSpawn = 0.4; jogo.fase = 'combate';
   garantirAliados();
   aviso('Onda ' + jogo.onda, jogo.onda === 2 ? 'Chegaram lanceiros e escudeiros' : jogo.onda === 3 ? 'Cuidado com os arqueiros' : jogo.onda === 4 ? 'Os brutamontes vieram' : 'Segure a barricada', 2200);
@@ -2529,7 +2985,7 @@ function atualizarOndas(dt) {
 }
 
 // ---------- Sombras-disco (uma malha instanciada) ----------
-const MAX_SOMBRAS = 80;
+const MAX_SOMBRAS = CELULAR ? 140 : 200;
 const texSombra = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -2567,7 +3023,7 @@ function poe(chave, el, valor, prop) {
   if (prop) el.style[prop] = valor; else el.textContent = valor;
 }
 function atualizarHud() {
-  poe('onda', hud.onda, 'Onda ' + Math.max(1, jogo.onda));
+  poe('onda', hud.onda, (jogo.arena ? 'Nível ' : 'Onda ') + Math.max(1, jogo.onda));
   poe('pontos', hud.pontos, String(jogo.pontos));
   poe('combo', hud.combo, jogo.combo >= 2 && jogo.tCombo > 0 ? 'combo ×' + Math.min(jogo.combo, 6) : '');
   if (jogo.modo === 'batalha') { atualizarHudBatalha(); return; }
@@ -2608,29 +3064,35 @@ function piscarDano() {
 }
 
 // ---------- Estados da partida ----------
-function lerRecorde(m) { try { return parseInt(localStorage.getItem('arqueiro-recorde' + (m === 'batalha' ? '-batalha' : '')) || '0', 10) || 0; } catch (e) { return 0; } }
-function salvarRecorde(m, v) { try { localStorage.setItem('arqueiro-recorde' + (m === 'batalha' ? '-batalha' : ''), String(v)); } catch (e) { /* sem armazenamento */ } }
+const sufixoRecorde = m => m === 'batalha' ? '-batalha' : m === 'arena' ? '-arena' : '';
+function lerRecorde(m) { try { return parseInt(localStorage.getItem('arqueiro-recorde' + sufixoRecorde(m)) || '0', 10) || 0; } catch (e) { return 0; } }
+function salvarRecorde(m, v) { try { localStorage.setItem('arqueiro-recorde' + sufixoRecorde(m), String(v)); } catch (e) { /* sem armazenamento */ } }
 function textoRecorde() {
-  const a = lerRecorde('muralha'), b = lerRecorde('batalha');
-  const partes = [a ? 'Muralha ' + a : '', b ? 'Batalha ' + b : ''].filter(Boolean);
+  const a = lerRecorde('muralha'), b = lerRecorde('batalha'), c = lerRecorde('arena');
+  const partes = [a ? 'Muralha ' + a : '', b ? 'Batalha ' + b : '', c ? 'Arena ' + c : ''].filter(Boolean);
   return partes.length ? 'Recordes: ' + partes.join(' · ') : '';
 }
 function limparMundo() {
   for (const b of BONECOS.slice()) b.remover();
   PEDACOS.length = 0;
-  limparFlechas(); limparMarcas(); sangue.limpar(); fogo.limpar();
+  limparFlechas(); limparMarcas(); sangue.limpar(); fogo.limpar(); limparEfeitos();
   ESGUICHOS.length = 0; FILA_CHUVA.length = 0;
   jogador = null;
 }
 function iniciarPartida(modo) {
-  modo = modo || jogo.modo || 'muralha';
+  modo = modo || jogo.modoEscolhido || 'muralha';
+  const escolhido = modo, arena = modo === 'arena';
+  if (arena) modo = 'batalha';            // a Arena usa o herói e a luta do modo Batalha
   limparMundo();
   for (const c of CAIXAS) c.ativa = true;
+  ARENA.ativa = arena;
   montarCenario(modo);
   Object.assign(jogo, { modo, estado: 'jogando', pontos: 0, abates: 0, onda: 0, combo: 0, tCombo: 0, portao: 100, chuva: 0, tripla: 3, explosiva: 2, lento: 0, flecha: 'normal', recarga: 0, recargaMax: 0.36, miraYaw: 0, miraIncl: 0.08, armaChuva: false, fase: 'intervalo', tOnda: 1.6, restante: 0, tFim: 0, ouro: 0, aliadosPerdidos: 0, ordem: 'seguir' });
-  jogo.recorde = lerRecorde(modo);
+  jogo.modoEscolhido = escolhido; jogo.arena = arena;
+  jogo.recorde = lerRecorde(escolhido);
   document.body.classList.toggle('modo-batalha', modo === 'batalha');
   document.body.classList.toggle('modo-muralha', modo !== 'batalha');
+  document.body.classList.toggle('modo-arena', arena);
   if (modo === 'batalha') iniciarBatalha();
   else {
     jogador = new Boneco('jogador', POS_JOGADOR.x, POS_JOGADOR.z, 0, 'jogador');
@@ -2650,8 +3112,9 @@ function fimDeJogo(motivo) {
 }
 function mostrarFim() {
   const novo = jogo.pontos > jogo.recorde;
-  if (novo) { jogo.recorde = jogo.pontos; salvarRecorde(jogo.modo, jogo.pontos); }
+  if (novo) { jogo.recorde = jogo.pontos; salvarRecorde(jogo.modoEscolhido || jogo.modo, jogo.pontos); }
   const T_ = { barricada: ['A barricada caiu', 'Os invasores passaram pela porteira.'], arqueiro: ['O arqueiro caiu', 'As flechas inimigas te acharam.'], heroi: ['O herói caiu', jogador && jogador.paralisia ? 'Um golpe na coluna te derrubou.' : 'O exército inimigo venceu desta vez.'] };
+  if (jogo.arena) T_.heroi = ['O gladiador caiu', 'A horda da arena te venceu depois de ' + jogo.abates + ' abates.'];
   const [tit, sub] = T_[jogo.motivoFim] || T_.barricada;
   $('txtFimTitulo').textContent = tit; $('txtFimSub').textContent = sub;
   $('fimPontos').textContent = jogo.pontos; $('fimOnda').textContent = Math.max(1, jogo.onda); $('fimAbates').textContent = jogo.abates;
@@ -2685,7 +3148,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { if (jogo.modo === 'batalha') teclaBatalha(e, false); });
 document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { iniciarAudio(); iniciarPartida(b.dataset.modo); }));
-$('btnDeNovo').addEventListener('click', () => { iniciarAudio(); iniciarPartida(jogo.modo); });
+$('btnDeNovo').addEventListener('click', () => { iniciarAudio(); iniciarPartida(jogo.modoEscolhido || jogo.modo); });
 $('btnMenu').addEventListener('click', () => { jogo.estado = 'menu'; $('telaFim').hidden = true; $('telaInicio').hidden = false; $('txtRecorde').textContent = textoRecorde(); });
 $('btnPausa').addEventListener('click', () => {
   if (jogo.estado === 'jogando') { jogo.estado = 'pausa'; $('telaPausa').hidden = false; }
@@ -2737,6 +3200,9 @@ function simular(dt) {
     const a = vivos[i].raiz, c = vivos[j].raiz, dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz), min = 0.38 * (vivos[i].k + vivos[j].k);
     if (d < min && d > 1e-4) { const e = (min - d) / (2 * d); a.x -= dx * e; a.z -= dz * e; c.x += dx * e; c.z += dz * e; }
   }
+  let acordados = 0;
+  for (const b of BONECOS) if (!b.dorme && !b.afundando) acordados++;
+  iterAtual = acordados > 55 ? 3 : acordados > 30 ? 4 : acordados > 18 ? 5 : ITER;
   acumulado += dt;
   let n = 0;
   const escalaVel = PASSO / Math.max(dt, 1e-4);
@@ -2746,13 +3212,14 @@ function simular(dt) {
     acumulado -= PASSO; n++;
   }
   if (n >= 4) acumulado = 0;
+  if (ARENA.ativa) conterNaArena();
   atualizarSangramento(dt);
   let mortos = 0;
   for (const b of BONECOS.slice()) {
     if (b.estado === 'morto') {
       b.tMorto += dt; mortos++;
       if (!b.dorme && !b.afundando) { if (energia(b) < 0.08) { b.tCalmo += dt; if (b.tCalmo > 1) b.dorme = true; } else b.tCalmo = 0; }
-      if (!b.afundando && b.time !== 'jogador' && (b.tMorto > 18 || (mortos > 12 && b.tMorto > 5))) { b.afundando = true; b.dorme = false; b.tAfundar = 0; for (const pd of b.pedacos) pd.esconder(); }
+      if (!b.afundando && b.time !== 'jogador' && (b.tMorto > 18 || (mortos > 12 && b.tMorto > 5) || (mortos > 24 && b.tMorto > 2.5))) { b.afundando = true; b.dorme = false; b.tAfundar = 0; for (const pd of b.pedacos) pd.esconder(); }
       if (b.afundando) {
         b.tAfundar += dt;
         for (let i = 0; i < NP; i++) { b.pts[i].y -= 0.35 * dt; b.ant[i].copy(b.pts[i]); }
@@ -2766,12 +3233,13 @@ function simular(dt) {
     if (!pd.dorme) { pd.aplicarOssos(); if (energia(pd) < 0.08) { pd.tCalmo += dt; if (pd.tCalmo > 1) pd.dorme = true; } else pd.tCalmo = 0; }
     if (pd.idade > 24) pd.esconder();
   }
-  while (PEDACOS.length > 40) PEDACOS[0].esconder();
+  while (PEDACOS.length > (CELULAR ? 60 : 90)) PEDACOS[0].esconder();
   atualizarFlechas(dt);
   atualizarMarcas(dt);
   sangue.atualizar(dt, true);
   fogo.atualizar(dt, false, true);
   atualizarEsguichos(dt);
+  atualizarEfeitos(dt);
   atualizarSombras();
 }
 function passo(dtReal) {
@@ -2797,7 +3265,7 @@ function passo(dtReal) {
 function quadro() {
   requestAnimationFrame(quadro);
   const dt = Math.min(relogio.getDelta(), 0.05);
-  passo(dt);
+  passo(dt * escalaHitStop());   // pausa curtinha no impacto dos golpes do herói
   renderer.render(cena, camera);
   mediaQuadro = mediaQuadro * 0.95 + dt * 1000 * 0.05;
   if (mediaQuadro > 26 && jogo.estado === 'jogando') { tLento += dt; if (tLento > 2.5 && dprAtual > 0.8) { dprAtual = Math.max(0.75, dprAtual - 0.2); renderer.setPixelRatio(dprAtual); redimensionar(); tLento = 0; } }
@@ -2807,15 +3275,18 @@ function quadro() {
 // =====================================================================
 //  MODO BATALHA: você é o herói, luta, comanda o exército e recruta com ouro
 // =====================================================================
-const MAX_ALIADOS = CELULAR ? 8 : 12;
+const MAX_ALIADOS = Infinity;   // sem limite de exército: só o ouro manda
 const entrada = { x: 0, z: 0, teclas: {}, atacarDesde: -1 };
 let tHudBatalha = 0;
 
 function iniciarBatalha() {
   jogo.ouro = 60; jogo.ordem = 'seguir'; jogo.fase = 'intervalo'; jogo.tOnda = 2.5; jogo.alvoExecucao = null;
-  jogador = new Boneco('heroi', 0, 10, 0, 'jogador');
-  jogador.carencia = 2;
-  ['soldado', 'soldado', 'lanceiro', 'arqueiro'].forEach(t => recrutar(t, true));
+  if (jogo.arena) { iniciarArena(); }
+  else {
+    jogador = new Boneco('heroi', 0, 10, 0, 'jogador');
+    jogador.carencia = 2;
+    ['soldado', 'soldado', 'lanceiro', 'arqueiro'].forEach(t => recrutar(t, true));
+  }
   entrada.x = entrada.z = 0; entrada.teclas = {}; entrada.atacarDesde = -1;
   marcarOrdem();
 }
@@ -2970,7 +3441,7 @@ function sortearTipoBatalha() {
 function iniciarOndaBatalha() {
   jogo.onda++;
   jogo.restante = 4 + jogo.onda * 3;
-  jogo.maxSimult = Math.min(CELULAR ? 9 : 12, 5 + jogo.onda);
+  jogo.maxSimult = 5 + jogo.onda * 2;   // sem teto: cresce a cada onda
   jogo.tSpawn = 0.3; jogo.fase = 'combate';
   aviso('Onda ' + jogo.onda, jogo.onda === 1 ? 'Toque em Atacar, segure para o golpe pesado' : jogo.onda === 2 ? 'Escudeiros e arqueiros à vista' : jogo.onda === 3 ? 'Brutamontes no campo' : 'Recrute e dê ordens', 2400);
   som('trombeta', 0.8);
@@ -2987,7 +3458,8 @@ function atualizarBatalha(dt) {
   jogo.ouro += dt * 2.2;
   let i = 0;
   for (const a of BONECOS) if (a.time === 'aliado' && emCombate(a)) a.slotIdx = i++;
-  if (jogo.fase === 'intervalo') { jogo.tOnda -= dt; if (jogo.tOnda <= 0) iniciarOndaBatalha(); }
+  if (jogo.arena) atualizarArena(dt);
+  else if (jogo.fase === 'intervalo') { jogo.tOnda -= dt; if (jogo.tOnda <= 0) iniciarOndaBatalha(); }
   else {
     jogo.tSpawn -= dt;
     const vivos = inimigosEmCombate();
@@ -3087,6 +3559,57 @@ function cameraBatalha(dt) {
 }
 
 // =====================================================================
+//  MODO ARENA (v4): o gladiador sozinho contra uma horda sem fim.
+//  Sem limite de inimigos: eles saem dos 4 portões cada vez mais rápido.
+// =====================================================================
+function iniciarArena() {
+  jogo.tArena = 0; jogo.tSpawn = 2.2; jogo.onda = 0; jogo.fase = 'combate'; jogo.ouro = 0;
+  jogador = new Boneco('heroi', ARENA.x, ARENA.z - 3, 0, 'jogador');
+  jogador.carencia = 2;
+  aviso('Arena', 'A horda não para. Cada abate devolve um pouco de vida.', 2600);
+  som('trombeta', 0.9);
+}
+function sortearTipoArena() {
+  const n = jogo.onda;
+  return sortear([['soldado', 1], ['lanceiro', 0.5], ['escudeiro', n >= 2 ? 0.5 : 0.1], ['arqueiro', n >= 3 ? 0.18 : 0], ['bruto', n >= 3 ? 0.08 + 0.025 * n : 0]]);
+}
+function gerarNaArena() {
+  const i = escolha(PORTOES_ARENA), a = i * TAU / 32 + rnd(-0.06, 0.06), r = ARENA.rJogo - 0.6;
+  const x = ARENA.x + Math.sin(a) * r, z = ARENA.z + Math.cos(a) * r;
+  const b = gerarInimigo(sortearTipoArena(), x, z);
+  b.vida *= 0.75;   // a horda é numerosa, mas cada um cai mais rápido
+  b.rumo = b.rumoAlvo = Math.atan2(ARENA.x - x, ARENA.z - z);
+  for (let k = 0; k < 4; k++) poeira(_d.set(x + rnd(-0.6, 0.6), 0, z + rnd(-0.6, 0.6)), 2);
+  return b;
+}
+function atualizarArena(dt) {
+  jogo.tArena += dt;
+  const nivel = 1 + Math.floor(jogo.tArena / 30);
+  if (nivel > jogo.onda) {
+    jogo.onda = nivel;
+    if (nivel > 1) { if (jogador && emCombate(jogador)) curar(jogador, 2); aviso('Nível ' + nivel, nivel === 3 ? 'Brutamontes e arqueiros na arena' : 'A horda ficou maior', 2000); som('trombeta', 0.6); }
+    atualizarHud();
+  }
+  jogo.tSpawn -= dt;
+  if (jogo.tSpawn <= 0) {
+    const quantos = 1 + Math.floor((nivel - 1) / 2);
+    for (let k = 0; k < quantos; k++) gerarNaArena();
+    jogo.tSpawn = Math.max(0.5, 3.4 - jogo.tArena * 0.02) * rnd(0.75, 1.25);
+  }
+}
+// ninguém atravessa o muro redondo (só mexe na posição: a velocidade para fora some)
+function conterNaArena() {
+  const R = ARENA.rJogo, cx = ARENA.x, cz = ARENA.z;
+  const conter = v => { const dx = v.x - cx, dz = v.z - cz, d2 = dx * dx + dz * dz; if (d2 > R * R && v.y < 4.2) { const f = R / Math.sqrt(d2); v.x = cx + dx * f; v.z = cz + dz * f; } };
+  for (const b of BONECOS) {
+    if (b.afundando) continue;
+    conter(b.raiz);
+    if (!b.dorme) for (let i = 0; i < NP; i++) if (!b.fora[i]) conter(b.pts[i]);
+  }
+  for (const pd of PEDACOS) if (!pd.dorme) for (const v of pd.pts) conter(v);
+}
+
+// =====================================================================
 //  PRIMEIRA PESSOA: câmera nos olhos do herói (Batalha) ou do arqueiro (Muralha)
 //  Batalha: arrastar na tela vira a visão, toque rápido ataca, joystick anda para onde se olha
 // =====================================================================
@@ -3174,20 +3697,29 @@ window.arqueiro = {
   fim: motivo => fimDeJogo(motivo),
   chuva: (x, z) => chuvaDeFlechas(new T.Vector3(x, alturaCampo(x, z), z)),
   vista: sim => definirVista(sim),
-  atacar: pesado => heroiAtaca(pesado), chutar: () => heroiChuta(), finalizar: () => heroiFinaliza(), recrutar: t => recrutar(t, false), ordem: o => darOrdem(o)
+  atacar: pesado => heroiAtaca(pesado), chutar: () => heroiChuta(), finalizar: () => heroiFinaliza(), recrutar: t => recrutar(t, false), ordem: o => darOrdem(o), pocas: POCAS, arena: ARENA, gerarNaArena: () => gerarNaArena()
 };
 
 definirVista(lerVista());
 gerarTerreno();
 $('txtRecorde').textContent = textoRecorde();
 const botoesModo = Array.from(document.querySelectorAll('[data-modo]'));
+// Libera os botões mesmo se algum modelo falhar: o jogo roda com cenário mais simples
+function liberarInicio(aviso) {
+  $('txtCarregando').textContent = aviso || '';
+  botoesModo.forEach(b => { b.disabled = false; });
+  if (window.__jogoPronto) window.__jogoPronto();
+  try { botoesModo[0].focus(); } catch (e) { /* sem foco */ }
+}
+let limiteCarga = setTimeout(() => liberarInicio('O castelo demorou para baixar: dá para jogar com o cenário simples.'), 45000);
 carregarModelos(f => { $('txtCarregando').textContent = 'Baixando o castelo e as armas… ' + Math.round(f * 100) + '%'; })
   .then(() => {
-    montarCenario('muralha');
-    $('txtCarregando').textContent = '';
-    botoesModo.forEach(b => { b.disabled = false; });
-    botoesModo[0].focus();
-  });
+    if (limiteCarga === null) return;
+    clearTimeout(limiteCarga); limiteCarga = null;
+    try { montarCenario('muralha'); liberarInicio(''); }
+    catch (e) { console.error(e); liberarInicio('Parte do cenário não carregou, mas dá para jogar.'); }
+  })
+  .catch(e => { console.error(e); clearTimeout(limiteCarga); limiteCarga = null; liberarInicio('Parte do cenário não carregou, mas dá para jogar.'); });
 for (const b of botoesFlecha) b.disabled = b.dataset.flecha !== 'normal';
 quadro();
 })();

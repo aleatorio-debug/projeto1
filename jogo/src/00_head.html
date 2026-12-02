@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Arqueiro da Muralha</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -106,6 +107,7 @@
   .dano { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .0); transition: box-shadow .35s; }
   .dano.ver { box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .55); transition: none; }
 
+  [hidden] { display: none !important; }   /* telas escondidas somem de verdade */
   /* Telas de início, pausa e fim */
   .tela {
     position: fixed; inset: 0; display: grid; place-items: center;
@@ -137,7 +139,13 @@
   .placar span { font-size: 11px; color: var(--ink-dim); }
   .creditos { margin-top: 12px; font-size: 11px; color: var(--ink-dim); opacity: .8; }
   .carregando { font: 700 13px/1 var(--font-body); color: var(--ink-dim); margin-top: 10px; min-height: 13px; }
+  .falha { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(216, 64, 47, 0.18); border: 1px solid rgba(216, 64, 47, 0.55);
+    font: 600 13px/1.4 var(--font-body); color: var(--ink); text-align: left; overflow-wrap: anywhere; }
+  .falha small { display: block; margin-top: 6px; color: var(--ink-dim); font-size: 11px; }
+  .falha button { margin-top: 8px; width: 100%; }
   .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modos .botao.arena { grid-column: 1 / -1; background: #e8b04a; }
+  body.modo-arena .recrutas, body.modo-arena .ordens, body.modo-arena .ouro { display: none; }
   .modos .botao { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 14px 8px; }
   .modos .botao small { font: 600 11.5px/1.3 var(--font-body); letter-spacing: 0; color: #4a3514; }
   .modos .botao.sec2 { background: #d8d0bf; }
@@ -250,13 +258,16 @@
     <ul class="regras">
       <li><span class="n">◎</span><span><b>Muralha:</b> toque no campo para atirar flechas por cima da barricada.</span></li>
       <li><span class="n">⚔</span><span><b>Batalha:</b> ande com o joystick, toque em <b>Atacar</b> (segure para o golpe pesado), chute e finalize quem caiu. Recrute com ouro e mande o exército seguir, segurar ou atacar.</span></li>
+      <li><span class="n">☠</span><span><b>Arena:</b> sozinho no círculo de areia, sem limite de inimigos. Golpes rápidos cortam mais fundo.</span></li>
       <li><span class="n">✚</span><span>Ferimentos rasos, médios e profundos: golpe na coluna paralisa as pernas, na cabeça atordoa ou tira o movimento de um lado, e braços e pernas quebram ou são arrancados.</span></li>
     </ul>
     <div class="modos">
       <button class="botao" type="button" data-modo="muralha" disabled>Muralha<small>arqueiro na defesa</small></button>
       <button class="botao" type="button" data-modo="batalha" disabled>Batalha<small>lute e comande</small></button>
+      <button class="botao arena" type="button" data-modo="arena" disabled>Arena<small>gladiador contra a horda sem fim</small></button>
     </div>
     <div class="carregando" id="txtCarregando">Baixando o castelo…</div>
+    <div class="falha" id="caixaFalha" role="alert" hidden></div>
     <div class="recorde" id="txtRecorde"></div>
     <div class="creditos">Modelos 3D e armas: Kenney (CC0) · Corpos com física de ragdoll</div>
   </div>
@@ -286,6 +297,55 @@
   </div>
 </div>
 
+<script>
+// Guarda de abertura: se algo falhar no celular, mostra o motivo na tela em vez de travar em "Carregando".
+(function () {
+  var mostrado = false, pronto = false;
+  window.__jogoPronto = function () { pronto = true; };
+  window.__falhaJogo = function (titulo, detalhe) {
+    if (mostrado) return;
+    mostrado = true;
+    var mostrar = function () {
+      var c = document.getElementById('caixaFalha'), t = document.getElementById('txtCarregando');
+      if (!c) return;
+      if (t) t.textContent = '';
+      c.hidden = false;
+      c.textContent = titulo;
+      if (detalhe) { var d = document.createElement('small'); d.textContent = detalhe; c.appendChild(d); }
+      var b = document.createElement('button');
+      b.className = 'botao'; b.type = 'button'; b.textContent = 'Tentar de novo';
+      b.onclick = function () { location.reload(); };
+      c.appendChild(b);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mostrar); else mostrar();
+  };
+  window.addEventListener('error', function (e) {
+    if (pronto) return;
+    var alvo = e && e.target;
+    if (alvo && alvo !== window && alvo.tagName && alvo.tagName !== 'SCRIPT') return; // fonte ou imagem que faltou: o jogo segue
+    if (alvo && alvo.tagName === 'SCRIPT') { window.__falhaJogo('Não consegui baixar uma parte do jogo.', 'Confira a internet e toque em Tentar de novo. (' + alvo.src.split('/').pop() + ')'); return; }
+    window.__falhaJogo('O jogo encontrou um erro ao abrir.', (e && e.message ? e.message : 'erro') + (e && e.lineno ? ' (linha ' + e.lineno + ')' : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    if (pronto) return;
+    window.__falhaJogo('O jogo encontrou um erro ao abrir.', String(e && e.reason && (e.reason.message || e.reason)));
+  });
+  try {
+    var tc = document.createElement('canvas');
+    if (!(window.WebGLRenderingContext && (tc.getContext('webgl') || tc.getContext('experimental-webgl')))) {
+      window.__falhaJogo('Este navegador não conseguiu ligar o 3D (WebGL).', 'Tente abrir no Chrome ou no Safari atualizados, ou em outro aparelho. Se estiver no modo economia de bateria, desligue e tente de novo.');
+    }
+  } catch (err) { /* segue: o próprio jogo avisa se o 3D falhar */ }
+  setTimeout(function () {
+    if (pronto || mostrado) return;
+    var t = document.getElementById('txtCarregando');
+    if (t) t.textContent = 'Está demorando… a internet pode estar lenta. Se não abrir, recarregue a página.';
+  }, 25000);
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script>
+if (typeof THREE === 'undefined' || !THREE.GLTFLoader || !THREE.BufferGeometryUtils) window.__falhaJogo('Não consegui baixar o motor 3D do jogo.', 'Confira a internet e toque em Tentar de novo.');
+</script>

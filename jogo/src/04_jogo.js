@@ -46,13 +46,56 @@ function poseChute(f) {
   return { RightUpLeg: [k.c, 0, 0], RightLeg: [k.j, 0, 0], RightFoot: [-0.3, 0, 0], Spine: [k.s, 0, 0] };
 }
 
+// ---------- Animação extra (v4): avanço no golpe, braço que contrabalança, reação ao golpe, guarda ----------
+const POSE_GUARDA = { RightArm: [-0.95, 0, -0.28], RightForeArm: [-1.25, 0, 0], RightHand: [0.2, 0, 0] };
+const BRACO_ARMA = ['RightArm', 'RightForeArm', 'RightHand'];
+const _rf = new T.Vector3(), _rl = new T.Vector3();
+// guarda a direção do golpe no quadro do corpo (frente/lado) para a pose de reação
+function reagir(b, dir, forca) {
+  if (!b.vivo() || b.raizFixa) return;
+  _rf.set(Math.sin(b.rumo), 0, Math.cos(b.rumo)); _rl.set(Math.cos(b.rumo), 0, -Math.sin(b.rumo));
+  b.reacaoF = clamp(dir.x * _rf.x + dir.z * _rf.z, -1, 1);
+  b.reacaoL = clamp(dir.x * _rl.x + dir.z * _rl.z, -1, 1);
+  b.reacaoMax = Math.min(0.75, Math.max(b.reacaoT > 0 ? b.reacaoMax : 0, forca));
+  b.reacaoT = 0.38;
+}
+function somar(pose, nome, dx, dy, dz) { const a = pose[nome] || ZERO3; pose[nome] = [a[0] + dx, a[1] + dy, a[2] + dz]; }
+function posturaExtra(b, pose, dt) {
+  pose = Object.assign({}, pose);
+  // golpe: o corpo avança na hora do impacto e o braço livre vai para trás
+  if (b.ataqueF > 0) {
+    const f = b.ataqueF, w = suave(0.25, 0.5, f) * (1 - suave(0.62, 1, f)), prep = suave(0, 0.35, f) * (1 - suave(0.38, 0.55, f));
+    const q = pose._quadril || ZERO3, forte = b.golpePesado ? 1.7 : b.tipo === 'bruto' ? 1.4 : 1;
+    pose._quadril = [q[0], q[1] - 0.05 * w * forte, q[2] + (0.14 * w - 0.05 * prep) * forte * b.k];
+    somar(pose, 'Head', -0.15 * w, 0, 0);
+    if (!b.temEscudo && !b.D.arco) { somar(pose, 'LeftArm', 0.75 * w - 0.35 * prep, 0, 0.25 * w); somar(pose, 'LeftForeArm', -0.5 * w, 0, 0); }
+  }
+  // reação: o tronco dobra para longe do golpe, cabeça chicoteia, braços abrem
+  if (b.reacaoT > 0) {
+    const w = Math.pow(b.reacaoT / 0.38, 1.5) * b.reacaoMax;
+    somar(pose, 'Spine', 0.55 * w * b.reacaoF, 0, -0.35 * w * b.reacaoL);
+    somar(pose, 'Chest', 0.35 * w * b.reacaoF, 0.25 * w * b.reacaoL, -0.25 * w * b.reacaoL);
+    somar(pose, 'Head', 0.7 * w * b.reacaoF, 0, -0.4 * w * b.reacaoL);
+    somar(pose, 'LeftArm', 0, 0, 0.7 * w); somar(pose, 'RightArm', 0, 0, -0.7 * w);
+  }
+  // guarda: arma levantada quando o inimigo está perto e não está golpeando
+  const perto = b.alvo && b.alvo.vivo() && !b.D.arco && !b.semArma && b.ataqueF <= 0 && b.chuteF <= 0 && b.vel < 1.8 && b.alvo.raiz.distanceTo(b.raiz) < 3.6 * b.k;
+  b.guarda = mix(b.guarda || 0, perto ? 1 : 0, Math.min(1, dt * 6));
+  if (b.guarda > 0.02 && b.ataqueF <= 0) { pose = misturar(pose, POSE_GUARDA, b.guarda * 0.8, BRACO_ARMA); somar(pose, 'Spine', 0.1 * b.guarda, 0, 0); }
+  return pose;
+}
+
 const IA = {};
 Boneco.prototype.controlar = function (dt) {
   this.tempo += dt; this.tEstado += dt; this.carencia = Math.max(0, this.carencia - dt);
   if (this.estado === 'morto') { this.forca = 0; return; }
   if (this.estado === 'caido') {
     this.forca = 0;
-    if (this.naoLevanta) { if (this.tEstado > 35) morrer(this, this.ultimaFonte, false, 'sangrou'); return; }
+    if (this.naoLevanta) {
+      if (this.ehHeroi && this.tAdrenalina > 0) { this.tAdrenalina -= dt; if (this.tAdrenalina <= 0) recuperarHeroi(this); return; }
+      if (this.tEstado > 35) morrer(this, this.ultimaFonte, false, 'sangrou');
+      return;
+    }
     if (this.tEstado > 2.2) this.levantar();
   } else if (this.estado === 'levantando') {
     this.forca = suave(0.1, 1.3, this.tEstado);
@@ -76,7 +119,7 @@ Boneco.prototype.controlar = function (dt) {
     const altQ = pel.y - chaoEm(pel.x, pel.z);
     const desvio = this.pts[P.chest].distanceTo(this.alvos[P.chest]);
     if (this.carencia <= 0 && (_tu.y < 0.45 || altQ < 0.42 * this.k || desvio > 0.36 * this.k)) this.tQueda += dt; else this.tQueda = 0;
-    if (this.tQueda > 0.15) { this.estado = 'caido'; this.tEstado = 0; this.forca = 0; this.vel = 0; this.ataqueF = 0; this.chuteF = 0; }
+    if (this.tQueda > 0.15) { this.estado = 'caido'; this.tEstado = 0; this.forca = 0; this.vel = 0; this.ataqueF = 0; this.chuteF = 0; poeira(this.pts[P.pelvis], 5); som('chao', 0.5); }
   }
   if (this.estado === 'caido') return;
   const w1 = suave(1.5, 3.0, this.vel), w0 = Math.min(1, this.vel / 1.4);
@@ -89,6 +132,7 @@ Boneco.prototype.controlar = function (dt) {
   if (this.chuteF > 0) pose = misturar(pose, poseChute(this.chuteF), 1, PERNA_D);
   if (this.temEscudo) pose = misturar(pose, POSE_ESCUDO, 1, BRACO_E);
   if (this.D.arco && this.acao === 'mirar') pose = misturar(pose, poseMirar(this.inclMira, this.puxada), 1, BRACOS_ARCO);
+  if (!this.raizFixa) pose = posturaExtra(this, pose, dt);
   this.poseFantasma(pose);
 };
 
@@ -97,6 +141,14 @@ function atualizarAtaque(b, dt) {
   if (b.acao !== 'atacar' && b.ataqueF <= 0) return;
   const f0 = b.ataqueF, cad = b.golpePesado ? b.D.cadencia * 1.7 : b.D.cadencia;
   b.ataqueF += dt / cad;
+  if (b.anexado.has('RightHand') && dt > 0) {
+    const mao = b.ossos.RightHand;
+    _pd.set(0, -0.07 * b.k, b.M.pontaArma || 0.9 * b.k).applyMatrix4(mao.matrixWorld);
+    if (!b.pontaAnt) b.pontaAnt = _pd.clone();
+    const v = b.pontaAnt.distanceTo(_pd) / dt;
+    b.velPonta = f0 <= 0.002 ? 0 : mix(b.velPonta || 0, v, 0.5);
+    b.pontaAnt.copy(_pd);
+  }
   const momento = b.golpePesado ? 0.56 : b.M.arma === 'lanca' ? 0.53 : 0.5;
   if (f0 < momento && b.ataqueF >= momento) golpear(b);
   if (b.ataqueF >= 1) { b.ataqueF = 0; b.golpePesado = false; }
@@ -107,7 +159,9 @@ function golpear(b) {
   if (b.semArma) return;
   if (b.noPortao) { danoPortao(b.D.dano, b); return; }
   const k = b.k, M = b.M, pesado = !!b.golpePesado, bruto = b.tipo === 'bruto';
-  const energia = (b.D.golpe || 1) * b.golpeMult * (pesado ? 1.9 : 1);
+  // dano pelo impulso: quanto mais rápida a ponta da arma e o corpo, mais fundo o corte
+  const impulso = clamp(0.6 + (b.velPonta || 0) / 9 + b.vel * 0.08, 0.75, b.ehHeroi ? 1.75 : 1.3);
+  const energia = (b.D.golpe || 1) * b.golpeMult * (pesado ? 1.9 : 1) * impulso * (b.ehHeroi && jogo.arena ? 1.2 : 1);
   const golpe = M.golpeArma || 'corte';
   const mao = b.ossos.RightHand;
   _pc.set(0, -0.07 * k, M.ferirArma || 0.15 * k).applyMatrix4(mao.matrixWorld);
@@ -119,7 +173,7 @@ function golpear(b) {
     if (o === b || !inimigo(o) || o.afundando || candidatos.includes(o)) continue;
     if (o.pts[P.pelvis].distanceTo(b.pts[P.pelvis]) < 2.4 * k) candidatos.push(o);
   }
-  const maxAcertos = pesado ? 3 : bruto ? 2 : 1;
+  const maxAcertos = pesado ? 4 : bruto ? 3 : 1;
   let acertos = 0;
   for (const alvo of candidatos) {
     if (acertos >= maxAcertos) break;
@@ -144,7 +198,7 @@ function golpear(b) {
       continue;
     }
     som('metal', 0.5);
-    empurrarCorpo(alvo, ponto, dir, pesado ? 10 : bruto ? 8 : 4.5);
+    empurrarCorpo(alvo, ponto, dir, (pesado ? 13 : bruto ? 11 : 5.5) * Math.min(1.3, impulso));
     if (pesado || bruto) { alvo.tonto = Math.max(alvo.tonto, 0.8); tremor = Math.max(tremor, b.ehHeroi || jogo.modo === 'muralha' ? 0.18 : 0.06); }
     ferir(alvo, osso, ponto, dir, energia, golpe, fonteDe(b));
   }
@@ -378,7 +432,7 @@ function garantirAliados() {
 function iniciarOnda() {
   jogo.onda++;
   jogo.restante = 5 + jogo.onda * 3;
-  jogo.maxSimult = Math.min(CELULAR ? 8 : 10, 4 + Math.ceil(jogo.onda / 2));
+  jogo.maxSimult = 4 + jogo.onda * 2;   // sem teto: cresce a cada onda
   jogo.tSpawn = 0.4; jogo.fase = 'combate';
   garantirAliados();
   aviso('Onda ' + jogo.onda, jogo.onda === 2 ? 'Chegaram lanceiros e escudeiros' : jogo.onda === 3 ? 'Cuidado com os arqueiros' : jogo.onda === 4 ? 'Os brutamontes vieram' : 'Segure a barricada', 2200);
@@ -410,7 +464,7 @@ function atualizarOndas(dt) {
 }
 
 // ---------- Sombras-disco (uma malha instanciada) ----------
-const MAX_SOMBRAS = 80;
+const MAX_SOMBRAS = CELULAR ? 140 : 200;
 const texSombra = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -448,7 +502,7 @@ function poe(chave, el, valor, prop) {
   if (prop) el.style[prop] = valor; else el.textContent = valor;
 }
 function atualizarHud() {
-  poe('onda', hud.onda, 'Onda ' + Math.max(1, jogo.onda));
+  poe('onda', hud.onda, (jogo.arena ? 'Nível ' : 'Onda ') + Math.max(1, jogo.onda));
   poe('pontos', hud.pontos, String(jogo.pontos));
   poe('combo', hud.combo, jogo.combo >= 2 && jogo.tCombo > 0 ? 'combo ×' + Math.min(jogo.combo, 6) : '');
   if (jogo.modo === 'batalha') { atualizarHudBatalha(); return; }
@@ -489,29 +543,35 @@ function piscarDano() {
 }
 
 // ---------- Estados da partida ----------
-function lerRecorde(m) { try { return parseInt(localStorage.getItem('arqueiro-recorde' + (m === 'batalha' ? '-batalha' : '')) || '0', 10) || 0; } catch (e) { return 0; } }
-function salvarRecorde(m, v) { try { localStorage.setItem('arqueiro-recorde' + (m === 'batalha' ? '-batalha' : ''), String(v)); } catch (e) { /* sem armazenamento */ } }
+const sufixoRecorde = m => m === 'batalha' ? '-batalha' : m === 'arena' ? '-arena' : '';
+function lerRecorde(m) { try { return parseInt(localStorage.getItem('arqueiro-recorde' + sufixoRecorde(m)) || '0', 10) || 0; } catch (e) { return 0; } }
+function salvarRecorde(m, v) { try { localStorage.setItem('arqueiro-recorde' + sufixoRecorde(m), String(v)); } catch (e) { /* sem armazenamento */ } }
 function textoRecorde() {
-  const a = lerRecorde('muralha'), b = lerRecorde('batalha');
-  const partes = [a ? 'Muralha ' + a : '', b ? 'Batalha ' + b : ''].filter(Boolean);
+  const a = lerRecorde('muralha'), b = lerRecorde('batalha'), c = lerRecorde('arena');
+  const partes = [a ? 'Muralha ' + a : '', b ? 'Batalha ' + b : '', c ? 'Arena ' + c : ''].filter(Boolean);
   return partes.length ? 'Recordes: ' + partes.join(' · ') : '';
 }
 function limparMundo() {
   for (const b of BONECOS.slice()) b.remover();
   PEDACOS.length = 0;
-  limparFlechas(); limparMarcas(); sangue.limpar(); fogo.limpar();
+  limparFlechas(); limparMarcas(); sangue.limpar(); fogo.limpar(); limparEfeitos();
   ESGUICHOS.length = 0; FILA_CHUVA.length = 0;
   jogador = null;
 }
 function iniciarPartida(modo) {
-  modo = modo || jogo.modo || 'muralha';
+  modo = modo || jogo.modoEscolhido || 'muralha';
+  const escolhido = modo, arena = modo === 'arena';
+  if (arena) modo = 'batalha';            // a Arena usa o herói e a luta do modo Batalha
   limparMundo();
   for (const c of CAIXAS) c.ativa = true;
+  ARENA.ativa = arena;
   montarCenario(modo);
   Object.assign(jogo, { modo, estado: 'jogando', pontos: 0, abates: 0, onda: 0, combo: 0, tCombo: 0, portao: 100, chuva: 0, tripla: 3, explosiva: 2, lento: 0, flecha: 'normal', recarga: 0, recargaMax: 0.36, miraYaw: 0, miraIncl: 0.08, armaChuva: false, fase: 'intervalo', tOnda: 1.6, restante: 0, tFim: 0, ouro: 0, aliadosPerdidos: 0, ordem: 'seguir' });
-  jogo.recorde = lerRecorde(modo);
+  jogo.modoEscolhido = escolhido; jogo.arena = arena;
+  jogo.recorde = lerRecorde(escolhido);
   document.body.classList.toggle('modo-batalha', modo === 'batalha');
   document.body.classList.toggle('modo-muralha', modo !== 'batalha');
+  document.body.classList.toggle('modo-arena', arena);
   if (modo === 'batalha') iniciarBatalha();
   else {
     jogador = new Boneco('jogador', POS_JOGADOR.x, POS_JOGADOR.z, 0, 'jogador');
@@ -531,8 +591,9 @@ function fimDeJogo(motivo) {
 }
 function mostrarFim() {
   const novo = jogo.pontos > jogo.recorde;
-  if (novo) { jogo.recorde = jogo.pontos; salvarRecorde(jogo.modo, jogo.pontos); }
+  if (novo) { jogo.recorde = jogo.pontos; salvarRecorde(jogo.modoEscolhido || jogo.modo, jogo.pontos); }
   const T_ = { barricada: ['A barricada caiu', 'Os invasores passaram pela porteira.'], arqueiro: ['O arqueiro caiu', 'As flechas inimigas te acharam.'], heroi: ['O herói caiu', jogador && jogador.paralisia ? 'Um golpe na coluna te derrubou.' : 'O exército inimigo venceu desta vez.'] };
+  if (jogo.arena) T_.heroi = ['O gladiador caiu', 'A horda da arena te venceu depois de ' + jogo.abates + ' abates.'];
   const [tit, sub] = T_[jogo.motivoFim] || T_.barricada;
   $('txtFimTitulo').textContent = tit; $('txtFimSub').textContent = sub;
   $('fimPontos').textContent = jogo.pontos; $('fimOnda').textContent = Math.max(1, jogo.onda); $('fimAbates').textContent = jogo.abates;
@@ -566,7 +627,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => { if (jogo.modo === 'batalha') teclaBatalha(e, false); });
 document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { iniciarAudio(); iniciarPartida(b.dataset.modo); }));
-$('btnDeNovo').addEventListener('click', () => { iniciarAudio(); iniciarPartida(jogo.modo); });
+$('btnDeNovo').addEventListener('click', () => { iniciarAudio(); iniciarPartida(jogo.modoEscolhido || jogo.modo); });
 $('btnMenu').addEventListener('click', () => { jogo.estado = 'menu'; $('telaFim').hidden = true; $('telaInicio').hidden = false; $('txtRecorde').textContent = textoRecorde(); });
 $('btnPausa').addEventListener('click', () => {
   if (jogo.estado === 'jogando') { jogo.estado = 'pausa'; $('telaPausa').hidden = false; }
@@ -618,6 +679,9 @@ function simular(dt) {
     const a = vivos[i].raiz, c = vivos[j].raiz, dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz), min = 0.38 * (vivos[i].k + vivos[j].k);
     if (d < min && d > 1e-4) { const e = (min - d) / (2 * d); a.x -= dx * e; a.z -= dz * e; c.x += dx * e; c.z += dz * e; }
   }
+  let acordados = 0;
+  for (const b of BONECOS) if (!b.dorme && !b.afundando) acordados++;
+  iterAtual = acordados > 55 ? 3 : acordados > 30 ? 4 : acordados > 18 ? 5 : ITER;
   acumulado += dt;
   let n = 0;
   const escalaVel = PASSO / Math.max(dt, 1e-4);
@@ -627,13 +691,14 @@ function simular(dt) {
     acumulado -= PASSO; n++;
   }
   if (n >= 4) acumulado = 0;
+  if (ARENA.ativa) conterNaArena();
   atualizarSangramento(dt);
   let mortos = 0;
   for (const b of BONECOS.slice()) {
     if (b.estado === 'morto') {
       b.tMorto += dt; mortos++;
       if (!b.dorme && !b.afundando) { if (energia(b) < 0.08) { b.tCalmo += dt; if (b.tCalmo > 1) b.dorme = true; } else b.tCalmo = 0; }
-      if (!b.afundando && b.time !== 'jogador' && (b.tMorto > 18 || (mortos > 12 && b.tMorto > 5))) { b.afundando = true; b.dorme = false; b.tAfundar = 0; for (const pd of b.pedacos) pd.esconder(); }
+      if (!b.afundando && b.time !== 'jogador' && (b.tMorto > 18 || (mortos > 12 && b.tMorto > 5) || (mortos > 24 && b.tMorto > 2.5))) { b.afundando = true; b.dorme = false; b.tAfundar = 0; for (const pd of b.pedacos) pd.esconder(); }
       if (b.afundando) {
         b.tAfundar += dt;
         for (let i = 0; i < NP; i++) { b.pts[i].y -= 0.35 * dt; b.ant[i].copy(b.pts[i]); }
@@ -647,12 +712,13 @@ function simular(dt) {
     if (!pd.dorme) { pd.aplicarOssos(); if (energia(pd) < 0.08) { pd.tCalmo += dt; if (pd.tCalmo > 1) pd.dorme = true; } else pd.tCalmo = 0; }
     if (pd.idade > 24) pd.esconder();
   }
-  while (PEDACOS.length > 40) PEDACOS[0].esconder();
+  while (PEDACOS.length > (CELULAR ? 60 : 90)) PEDACOS[0].esconder();
   atualizarFlechas(dt);
   atualizarMarcas(dt);
   sangue.atualizar(dt, true);
   fogo.atualizar(dt, false, true);
   atualizarEsguichos(dt);
+  atualizarEfeitos(dt);
   atualizarSombras();
 }
 function passo(dtReal) {
@@ -678,7 +744,7 @@ function passo(dtReal) {
 function quadro() {
   requestAnimationFrame(quadro);
   const dt = Math.min(relogio.getDelta(), 0.05);
-  passo(dt);
+  passo(dt * escalaHitStop());   // pausa curtinha no impacto dos golpes do herói
   renderer.render(cena, camera);
   mediaQuadro = mediaQuadro * 0.95 + dt * 1000 * 0.05;
   if (mediaQuadro > 26 && jogo.estado === 'jogando') { tLento += dt; if (tLento > 2.5 && dprAtual > 0.8) { dprAtual = Math.max(0.75, dprAtual - 0.2); renderer.setPixelRatio(dprAtual); redimensionar(); tLento = 0; } }

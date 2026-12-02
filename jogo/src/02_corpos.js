@@ -354,6 +354,7 @@ function poseMirar(incl, puxada) {
 
 // ---------- Física compartilhada ----------
 const G = -9.8, PASSO = 1 / 90, ITER = 6, VMAX = 16;
+let iterAtual = ITER;   // cai para 4 ou 3 quando há muitos corpos acordados (sem limite de inimigos)
 const _d = new T.Vector3(), _f = new T.Vector3(), _seg = new T.Vector3(), _v = new T.Vector3(), _vg = new T.Vector3();
 function resolverHastes(pts, hastes) {
   for (let n = 0; n < hastes.length; n++) {
@@ -609,9 +610,9 @@ class Boneco {
   fisica(escalaVel) {
     const kb = forcaMusculo(this.moleza) * this.forca, kd = Math.min(0.4, kb * 0.9);
     integrar(this, kb, kd, escalaVel);
-    for (let it = 0; it < ITER; it++) {
+    for (let it = 0; it < iterAtual; it++) {
       resolverHastes(this.pts, this.hastes);
-      if (it === 2 || it === ITER - 1) { this.dobradicas(); this.colisaoTronco(); }
+      if (it === 2 || it === iterAtual - 1) { this.dobradicas(); this.colisaoTronco(); }
       if (!this.afundando) chaoECaixas(this);
     }
   }

@@ -11,7 +11,13 @@ const DPR_MAX = CELULAR ? 1.5 : 2;
 const MOVIMENTO_REDUZIDO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const canvas = $('cena');
-const renderer = new T.WebGLRenderer({ canvas, antialias: !CELULAR, alpha: true, powerPreference: 'high-performance' });
+let renderer;
+try { renderer = new T.WebGLRenderer({ canvas, antialias: !CELULAR, alpha: true, powerPreference: 'high-performance' }); }
+catch (e) {
+  // alguns celulares recusam antialias/alto desempenho: tenta o modo mais simples antes de desistir
+  try { renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: true }); }
+  catch (e2) { if (window.__falhaJogo) window.__falhaJogo('Este aparelho não conseguiu ligar o 3D (WebGL).', 'Tente outro navegador (Chrome ou Safari atualizado) ou outro aparelho.'); throw e2; }
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX));
 renderer.outputEncoding = T.sRGBEncoding;
 renderer.shadowMap.enabled = false; // sombras de verdade custam caro no celular: usamos sombras-disco
@@ -72,7 +78,15 @@ const CAIXAS = [
 // --- terreno do campo de batalha, sorteado a cada partida ---
 let caminhoFase = 0, ladeiraAmp = 7;
 function caminhoX(z) { return Math.sin(z * 0.065 + caminhoFase) * 5 * suave(14, 40, z); }
+// Arena (v4): círculo de muralhas no campo, chão plano de areia
+const ARENA = { ativa: false, x: 0, z: 30, r: 15.3, rJogo: 14.2 };
 function alturaCampo(x, z) {
+  const h = alturaBase(x, z);
+  if (!ARENA.ativa) return h;
+  const d = Math.hypot(x - ARENA.x, z - ARENA.z);
+  return d < ARENA.r + 8 ? h * suave(ARENA.r + 0.6, ARENA.r + 8, d) : h;
+}
+function alturaBase(x, z) {
   if (z < 4) return 0;
   const f = suave(13, 30, z);
   let h = (fbm(x * 0.045 + 3.1, z * 0.045 + 7.7, 3) - 0.5) * ladeiraAmp * f;
@@ -96,6 +110,7 @@ geoTerreno.translate(0, 0, TER_Z0 + TER_Z / 2);
 geoTerreno.setAttribute('color', new T.BufferAttribute(new Float32Array(geoTerreno.attributes.position.count * 3), 3));
 const terreno = new T.Mesh(geoTerreno, new T.MeshLambertMaterial({ vertexColors: true }));
 cena.add(terreno);
+const C_AREIA = new T.Color('#d8bf8a'), C_AREIA2 = new T.Color('#c4a46e');
 const C_GRAMA = new T.Color('#5d9a3c'), C_GRAMA2 = new T.Color('#93a845'), C_TERRA = new T.Color('#a8865a'), C_PATIO = new T.Color('#8c7a5c');
 function gerarTerreno() {
   semente = Math.random() * 1000;
@@ -109,6 +124,10 @@ function gerarTerreno() {
     const dc = Math.abs(x - caminhoX(z));
     if (z > 10) cor.lerp(C_TERRA, (1 - suave(1.2, 3.2, dc)) * 0.75);
     if (z < 12) cor.lerp(C_PATIO, (1 - suave(4, 12, z)) * 0.55);
+    if (ARENA.ativa) {
+      const d = Math.hypot(x - ARENA.x, z - ARENA.z);
+      if (d < ARENA.r + 1.5) { cor.copy(C_AREIA).lerp(C_AREIA2, clamp(fbm(x * 0.3, z * 0.3, 2) * 1.8 - 0.5, 0, 1)); if (d > ARENA.r - 1.2) cor.multiplyScalar(0.82); }
+    }
     const k = 0.9 + ruido(x * 1.3, z * 1.3, 5) * 0.16;
     c.setXYZ(i, cor.r * k, cor.g * k, cor.b * k);
   }
@@ -155,7 +174,9 @@ function carregarModelos(progresso) {
     const arq = LISTA_MODELOS[nome], dados = pacote[arq];
     const falhou = () => { MODELOS[nome] = { partes: [], caixa: new T.Box3(new T.Vector3(), new T.Vector3()) }; progresso(++feitos / nomes.length); ok(); };
     if (!dados) { falhou(); return; }
-    loader.parse(base64ParaBuffer(dados), 'modelos/' + arq.slice(0, arq.lastIndexOf('/') + 1), g => {
+    let buf;
+    try { buf = base64ParaBuffer(dados); } catch (e) { falhou(); return; }
+    loader.parse(buf, 'modelos/' + arq.slice(0, arq.lastIndexOf('/') + 1), g => { try {
       const raiz = g.scene;
       raiz.updateMatrixWorld(true);
       const partes = [];
@@ -182,8 +203,30 @@ function carregarModelos(progresso) {
       MODELOS[nome] = { partes, caixa };
       progresso(++feitos / nomes.length);
       ok();
-    }, falhou);
+    } catch (e) { falhou(); } }, falhou);
   }))));
+}
+
+// Anel de muralhas com 4 portões, torres e bandeiras (modelos Kenney)
+const PORTOES_ARENA = [0, 8, 16, 24];
+function montarArena() {
+  const N = 32, R = ARENA.r;
+  for (let i = 0; i < N; i++) {
+    const a = i * TAU / N, x = ARENA.x + Math.sin(a) * R, z = ARENA.z + Math.cos(a) * R;
+    colocar(PORTOES_ARENA.includes(i) ? 'doorway' : 'wall', x, z, { y: 0, centro: true, rot: a });
+  }
+  for (const i of [4, 12, 20, 28]) {
+    const a = i * TAU / N, x = ARENA.x + Math.sin(a) * (R + 1.6), z = ARENA.z + Math.cos(a) * (R + 1.6);
+    colocar('torreBase', x, z, { y: 0, centro: true, rot: a });
+    colocar('torreTeto', x, z, { y: 1.01 * ESC, centro: true, rot: a });
+  }
+  for (const i of PORTOES_ARENA) {
+    const a = i * TAU / N;
+    for (const s of [-1, 1]) {
+      const aa = a + s * 0.1, x = ARENA.x + Math.sin(aa) * (R - 0.6), z = ARENA.z + Math.cos(aa) * (R - 0.6);
+      colocar('bandeira', x, z, { y: 0, esc: 2.4, rot: a + Math.PI / 2 });
+    }
+  }
 }
 
 // Monta cenário estático: junta todas as cópias por material (poucas chamadas de desenho)
@@ -260,6 +303,7 @@ function montarCenario(modo) {
     colocar('pedrasG', -10.5, BARR_Z + 0.4, { esc: 2.4 });
     colocar('pedrasG', 10.8, BARR_Z, { esc: 2.2, rot: 1.2 });
   }
+  if (ARENA.ativa) montarArena();
   // Pátio entre a muralha e a barricada
   colocar('toco', -4.5, 5.2, { esc: 2.6 });
   colocar('lenha', 5.2, 4.6, { esc: 2.2, rot: 1.1 });
@@ -277,7 +321,8 @@ function montarCenario(modo) {
   colocar('bandeiraLonga', 6, campoZ - 1, { esc: 2.6, rot: Math.PI / 2 });
 
   // Natureza espalhada (evita o caminho e o pátio)
-  const longeDoCaminho = (x, z, d) => Math.abs(x - caminhoX(z)) > d;
+  const foraDaArena = (x, z) => !ARENA.ativa || Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + 4;
+  const longeDoCaminho = (x, z, d) => Math.abs(x - caminhoX(z)) > d && foraDaArena(x, z);
   const arvores = ['pinheiro', 'arvore', 'carvalho', 'arvoreD', 'arvoreC', 'pinheiro'];
   let n = 0, guarda = 0;
   while (n < (CELULAR ? 34 : 48) && guarda++ < 600) {

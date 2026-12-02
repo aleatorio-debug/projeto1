@@ -2,15 +2,18 @@
 // =====================================================================
 //  MODO BATALHA: você é o herói, luta, comanda o exército e recruta com ouro
 // =====================================================================
-const MAX_ALIADOS = CELULAR ? 8 : 12;
+const MAX_ALIADOS = Infinity;   // sem limite de exército: só o ouro manda
 const entrada = { x: 0, z: 0, teclas: {}, atacarDesde: -1 };
 let tHudBatalha = 0;
 
 function iniciarBatalha() {
   jogo.ouro = 60; jogo.ordem = 'seguir'; jogo.fase = 'intervalo'; jogo.tOnda = 2.5; jogo.alvoExecucao = null;
-  jogador = new Boneco('heroi', 0, 10, 0, 'jogador');
-  jogador.carencia = 2;
-  ['soldado', 'soldado', 'lanceiro', 'arqueiro'].forEach(t => recrutar(t, true));
+  if (jogo.arena) { iniciarArena(); }
+  else {
+    jogador = new Boneco('heroi', 0, 10, 0, 'jogador');
+    jogador.carencia = 2;
+    ['soldado', 'soldado', 'lanceiro', 'arqueiro'].forEach(t => recrutar(t, true));
+  }
   entrada.x = entrada.z = 0; entrada.teclas = {}; entrada.atacarDesde = -1;
   marcarOrdem();
 }
@@ -165,7 +168,7 @@ function sortearTipoBatalha() {
 function iniciarOndaBatalha() {
   jogo.onda++;
   jogo.restante = 4 + jogo.onda * 3;
-  jogo.maxSimult = Math.min(CELULAR ? 9 : 12, 5 + jogo.onda);
+  jogo.maxSimult = 5 + jogo.onda * 2;   // sem teto: cresce a cada onda
   jogo.tSpawn = 0.3; jogo.fase = 'combate';
   aviso('Onda ' + jogo.onda, jogo.onda === 1 ? 'Toque em Atacar, segure para o golpe pesado' : jogo.onda === 2 ? 'Escudeiros e arqueiros à vista' : jogo.onda === 3 ? 'Brutamontes no campo' : 'Recrute e dê ordens', 2400);
   som('trombeta', 0.8);
@@ -182,7 +185,8 @@ function atualizarBatalha(dt) {
   jogo.ouro += dt * 2.2;
   let i = 0;
   for (const a of BONECOS) if (a.time === 'aliado' && emCombate(a)) a.slotIdx = i++;
-  if (jogo.fase === 'intervalo') { jogo.tOnda -= dt; if (jogo.tOnda <= 0) iniciarOndaBatalha(); }
+  if (jogo.arena) atualizarArena(dt);
+  else if (jogo.fase === 'intervalo') { jogo.tOnda -= dt; if (jogo.tOnda <= 0) iniciarOndaBatalha(); }
   else {
     jogo.tSpawn -= dt;
     const vivos = inimigosEmCombate();

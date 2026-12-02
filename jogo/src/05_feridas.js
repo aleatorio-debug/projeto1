@@ -139,7 +139,7 @@ function atualizarMarcas(dt) {
   for (const mm of MALHAS_FERIDA) mm.instanceMatrix.needsUpdate = true;
 }
 function faisca(p) {
-  for (let i = 0; i < 9; i++) fogo.emitir(p.x, p.y, p.z, rnd(-2.5, 2.5), rnd(0.5, 3), rnd(-2.5, 2.5), rnd(0.15, 0.35), C_FOGO[0]);
+  for (let i = 0; i < 16; i++) fogo.emitir(p.x, p.y, p.z, rnd(-2.5, 2.5), rnd(0.5, 3), rnd(-2.5, 2.5), rnd(0.15, 0.35), C_FOGO[0]);
 }
 
 // ---------- Regiões ----------
@@ -209,6 +209,8 @@ function hemiplegia(b, s, r) {
 }
 function fraturar(b, osso, zona, s, r) {
   b.fraturas.add(osso);
+  const ch = b.cadeias.find(c => c[0] === osso);
+  if (ch) { const pm = _tf.lerpVectors(b.pts[ch[2]], b.pts[ch[3]], 0.5); lascasOsso(pm, null, 5, false); som('madeira', 0.45); }
   fraquejar(b, PTS_MEMBRO[zona](s), 0.3);
   if (zona === 'coxa' || zona === 'canela') {
     b.lentidao = Math.min(b.lentidao, 0.45);
@@ -246,21 +248,39 @@ function sangrar(b, q, arterial) {
 // Arranca um osso (e o que vem depois): usado pelos ferimentos profundos
 function cortarMembro(b, nome, fonte) {
   const ch = b.cadeias.find(c => c[0] === nome);
-  if (!ch) return false;
+  if (!ch || !b.anexado.has(nome) || !CORTAVEIS.has(nome)) return false;
   const pontoCorte = b.pts[ch[2]];
+  ossoExposto(b, nome);
   const ped = b.cortar(nome);
   if (!ped) return false;
-  som('corte', 0.9);
+  som('corte', 1); som('carne', 0.8);
   _d.subVectors(ped.pts[1] || ped.pts[0], pontoCorte).normalize();
-  jatoSangue(pontoCorte, _d, 16, 3.2);
-  esguichar(pontoCorte, 1.6);
-  esguichar(ped.pts[0], 1.1);
-  empurrarCorpo(ped, ped.pts[0], _d, 3.5);
-  if (b.efeitos) b.efeitos.add(nome === 'Head' ? 'decapitado' : 'amputação');
+  const cabeca = nome === 'Head';
+  explosaoGore(pontoCorte, _d, cabeca);
+  esguichar(pontoCorte, cabeca ? 3.2 : 2.6);
+  esguichar(ped.pts[0], 1.6);
+  poca(pontoCorte.x, pontoCorte.z, cabeca ? 0.5 : 0.35, 0.3, b);
+  empurrarCorpo(ped, ped.pts[0], _d, cabeca ? 5.5 : 4.5);
+  piscarCorpo(b, true);
+  respingarPerto(pontoCorte, cabeca ? 1 : 0.7);
+  if (b.efeitos) b.efeitos.add(cabeca ? 'decapitado' : 'amputação');
+  if (fonte === 'jogador') { pararGolpe(cabeca ? 150 : 110); tremor = Math.max(tremor, cabeca ? 0.3 : 0.18); }
   if (fonte === 'jogador' && b.time === 'inimigo') {
     jogo.pontos += 25;
-    if (nome === 'Head') estalo('DECAPITADO!');
+    if (cabeca) { estalo('DECAPITADO!'); jogo.lento = Math.max(jogo.lento, 0.4); }
   }
+  return ped;
+}
+// cabeça esmagada: a cabeça estoura em sangue e lascas de osso
+function esmagarCabeca(b, fonte, dir) {
+  if (!b.anexado.has('Head')) return false;
+  const p = b.pts[P.head].clone();
+  const ped = cortarMembro(b, 'Head', fonte);
+  if (!ped) return false;
+  ped.esconder();
+  explosaoGore(p, dir, true);
+  lascasOsso(p, dir, 14, false);
+  if (fonte === 'jogador') estalo('CABEÇA ESMAGADA!');
   return true;
 }
 
@@ -273,9 +293,9 @@ function ferir(b, osso, ponto, dir, energia, golpe, fonte) {
   b.ultimaFonte = fonte;
   const zona = zonaDe(b, osso, ponto);
   const prot = protecao(b, zona, golpe);
-  const e = energia * rnd(0.75, 1.25) * prot.f * (b.ehHeroi ? 0.6 : 1);   // o herói aguenta mais
+  const e = energia * rnd(0.75, 1.25) * prot.f * (b.ehHeroi ? (jogo.arena ? 0.45 : 0.6) : 1);   // o herói aguenta mais
   const nivel = e < 0.55 ? 0 : e < 1.35 ? 1 : 2;
-  const r = { zona, nivel, efeitos: [], desviou: false };
+  const r = { zona, nivel, efeitos: [], desviou: false, dir };
   if (prot.metal && nivel === 0 && golpe !== 'explosao' && Math.random() < 0.6) {
     faisca(ponto); som('metal', 0.7);
     r.desviou = true; r.nivel = -1;
@@ -283,7 +303,12 @@ function ferir(b, osso, ponto, dir, energia, golpe, fonte) {
     return r;
   }
   criarMarca(b, osso, ponto, nivel, golpe === 'impacto');
-  if (dir) jatoSangue(ponto, dir, [2, 7, 13][nivel], [1.2, 2.2, 3.2][nivel]);
+  if (dir) jatoSangue(ponto, dir, [4, 12, 24][nivel], [1.4, 2.6, 3.8][nivel]);
+  if (nivel === 2) { nevoaSangue(ponto, 4); if (zona !== 'abdomen') lascasOsso(ponto, dir, 4, true); }
+  piscarCorpo(b, nivel === 2);
+  if (dir) { reagir(b, dir, 0.25 + nivel * 0.12); }
+  if (fonte === 'jogador') pararGolpe([45, 70, 100][nivel]);
+  if (nivel > 0) respingarPerto(ponto, nivel === 2 ? 0.6 : 0.3);
   if (golpe !== 'explosao') som(nivel === 2 ? 'corte' : 'carne', 0.4 + nivel * 0.3);
   // arqueiro da muralha: só corações (sem perder membros, para o jogo seguir)
   if (b.tipo === 'jogador') {
@@ -295,7 +320,7 @@ function ferir(b, osso, ponto, dir, energia, golpe, fonte) {
     return r;
   }
   aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r);
-  if (b.ehHeroi) { piscarDano(); if (nivel > 0) som('dor', 0.7); b.efeitosRecentes = r.efeitos[0] || (nivel === 0 ? 'ferimento raso' : 'ferimento ' + (nivel === 1 ? 'médio' : 'profundo') + ' no ' + NOME_ZONA[zona]); atualizarHud(); }
+  if (b.ehHeroi) { piscarDano(); sangueNaTela(nivel === 0 ? 0.2 : nivel === 1 ? 0.45 : 0.75); if (nivel > 0) som('dor', 0.7); b.efeitosRecentes = r.efeitos[0] || (nivel === 0 ? 'ferimento raso' : 'ferimento ' + (nivel === 1 ? 'médio' : 'profundo') + ' no ' + NOME_ZONA[zona]); atualizarHud(); }
   if (vivo && b.vivo()) {
     if (b.vida <= 0) morrer(b, fonte, zona === 'cerebro', r.efeitos[0]);
     else if (b.naoLevanta) incapacitar(b, fonte, r.efeitos[0]);
@@ -317,7 +342,8 @@ function aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r) {
         efeitoDe(b, r, 'concussão');
         if (Math.random() < 0.25) hemiplegia(b, Math.random() < 0.5 ? 'L' : 'R', r);
       } else {
-        if (corte && Math.random() < 0.4 && b.anexado.has('Head')) { cortarMembro(b, 'Head', fonte); efeitoDe(b, r, 'decapitado'); }
+        if (corte && Math.random() < 0.6 && b.anexado.has('Head')) { cortarMembro(b, 'Head', fonte); efeitoDe(b, r, 'decapitado'); }
+        else if (impacto && Math.random() < 0.5 && esmagarCabeca(b, fonte, r.dir)) efeitoDe(b, r, 'cabeça esmagada');
         else efeitoDe(b, r, impacto ? 'crânio esmagado' : 'cérebro atingido');
         b.vida = 0;
       }
@@ -328,7 +354,7 @@ function aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r) {
         if (Math.random() < 0.35) { sangrar(b, 0.55, true); efeitoDe(b, r, 'artéria do pescoço'); }
         else if (Math.random() < 0.15) paralisia(b, 'total', r);
         else sangrar(b, 0.1);
-      } else if (corte && Math.random() < 0.55 && b.anexado.has('Head')) {
+      } else if (corte && Math.random() < 0.7 && b.anexado.has('Head')) {
         cortarMembro(b, 'Head', fonte); efeitoDe(b, r, 'decapitado'); b.vida = 0;
       } else {
         b.vida -= 1.5; sangrar(b, 1.6, true); efeitoDe(b, r, 'garganta cortada');
@@ -364,8 +390,8 @@ function aplicarEfeitos(b, osso, zona, nivel, golpe, fonte, r) {
         const arranca = corte || (fura && (zona === 'mao' || zona === 'pe' || zona === 'antebraco' || zona === 'canela') && Math.random() < 0.45);
         if (arranca && CORTAVEIS.has(osso)) {
           const x = Math.random();
-          if (x < 0.55) { sangrar(b, 0.6, true); cortarMembro(b, osso, fonte); efeitoDe(b, r, 'amputado'); }
-          else if (x < 0.85) { pendurar(b, osso, zona, s, r); sangrar(b, 0.45, true); }
+          if (x < 0.66) { sangrar(b, 0.6, true); cortarMembro(b, osso, fonte); efeitoDe(b, r, 'amputado'); }
+          else if (x < 0.88) { pendurar(b, osso, zona, s, r); sangrar(b, 0.45, true); }
           else { fraturar(b, osso, zona, s, r); nervo(b, zona, s, r); sangrar(b, 0.35, true); efeitoDe(b, r, 'osso cortado'); }
         } else {
           fraturar(b, osso, zona, s, r);
@@ -391,6 +417,7 @@ function contarAbate(b, fonte, cabeca, motivo) {
     jogo.pontos += b.D.pontos * Math.min(jogo.combo, 6) + (cabeca ? 50 : 0);
     jogo.chuva = Math.min(8, jogo.chuva + 1);
     jogo.ouro += 10;
+    if (jogo.arena && jogador && emCombate(jogador)) jogador.vida = Math.min(jogador.D.vida, jogador.vida + 0.45);   // adrenalina da arena
     if (motivo === 'execução') { estalo('EXECUÇÃO!'); jogo.lento = 0.7; }
     else if (cabeca && motivo !== 'decapitado') { estalo('NA CABEÇA!'); jogo.lento = 0.55; }
     else if (MENSAGEM[motivo]) estalo(MENSAGEM[motivo]);
@@ -412,7 +439,21 @@ function incapacitar(b, fonte, motivo) {
   b.naoLevanta = true;
   if (b.estado === 'ativo' || b.estado === 'levantando') { b.estado = 'caido'; b.tEstado = 0; b.forca = 0; b.vel = 0; b.ataqueF = 0; }
   contarAbate(b, fonte, false, motivo);
-  if (b.ehHeroi) fimDeJogo('heroi');
+  if (b.ehHeroi) {
+    // adrenalina: o herói se arrasta e levanta em 5 s, a não ser que tenha perdido uma perna
+    const pernas = ['LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'].every(n => b.anexado.has(n));
+    if (pernas) { if (!(b.tAdrenalina > 0)) { b.tAdrenalina = 5; aviso('Levante!', 'O herói está no chão: aguente 5 segundos', 1800); } }
+    else fimDeJogo('heroi');
+  }
+}
+function recuperarHeroi(b) {
+  b.naoLevanta = false; b.paralisia = null; b.hemi = null; b.tAdrenalina = 0;
+  for (let i = 0; i < NP; i++) if (!b.fora[i]) b.fraqueza[i] = Math.max(b.fraqueza[i], 0.7);
+  b.lentidao = Math.max(b.lentidao, 0.7);
+  if (b.anexado.has('RightHand')) b.semArma = false;
+  if (b.efeitos) { b.efeitos.delete('coluna: pernas paralisadas'); b.efeitos.delete('paralisia total'); b.efeitos.add('levantou na raça'); }
+  b.levantar();
+  estalo('DE PÉ!');
 }
 function atualizarSangramento(dt) {
   for (const b of BONECOS) {

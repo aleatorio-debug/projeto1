@@ -15,20 +15,29 @@ window.arqueiro = {
   fim: motivo => fimDeJogo(motivo),
   chuva: (x, z) => chuvaDeFlechas(new T.Vector3(x, alturaCampo(x, z), z)),
   vista: sim => definirVista(sim),
-  atacar: pesado => heroiAtaca(pesado), chutar: () => heroiChuta(), finalizar: () => heroiFinaliza(), recrutar: t => recrutar(t, false), ordem: o => darOrdem(o)
+  atacar: pesado => heroiAtaca(pesado), chutar: () => heroiChuta(), finalizar: () => heroiFinaliza(), recrutar: t => recrutar(t, false), ordem: o => darOrdem(o), pocas: POCAS, arena: ARENA, gerarNaArena: () => gerarNaArena()
 };
 
 definirVista(lerVista());
 gerarTerreno();
 $('txtRecorde').textContent = textoRecorde();
 const botoesModo = Array.from(document.querySelectorAll('[data-modo]'));
+// Libera os botões mesmo se algum modelo falhar: o jogo roda com cenário mais simples
+function liberarInicio(aviso) {
+  $('txtCarregando').textContent = aviso || '';
+  botoesModo.forEach(b => { b.disabled = false; });
+  if (window.__jogoPronto) window.__jogoPronto();
+  try { botoesModo[0].focus(); } catch (e) { /* sem foco */ }
+}
+let limiteCarga = setTimeout(() => liberarInicio('O castelo demorou para baixar: dá para jogar com o cenário simples.'), 45000);
 carregarModelos(f => { $('txtCarregando').textContent = 'Baixando o castelo e as armas… ' + Math.round(f * 100) + '%'; })
   .then(() => {
-    montarCenario('muralha');
-    $('txtCarregando').textContent = '';
-    botoesModo.forEach(b => { b.disabled = false; });
-    botoesModo[0].focus();
-  });
+    if (limiteCarga === null) return;
+    clearTimeout(limiteCarga); limiteCarga = null;
+    try { montarCenario('muralha'); liberarInicio(''); }
+    catch (e) { console.error(e); liberarInicio('Parte do cenário não carregou, mas dá para jogar.'); }
+  })
+  .catch(e => { console.error(e); clearTimeout(limiteCarga); limiteCarga = null; liberarInicio('Parte do cenário não carregou, mas dá para jogar.'); });
 for (const b of botoesFlecha) b.disabled = b.dataset.flecha !== 'normal';
 quadro();
 })();
