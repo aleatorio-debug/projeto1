@@ -15,3 +15,10 @@ rec2.log
 video2_silent.mp4
 audio2.wav
 sfx2.json
+forte/st_*.jpg
+forte/cs*.jpg
+forte/f_*.jpg
+forte/rec.log
+forte/video_silent.mp4
+forte/audio.wav
+forte/sfx.json
