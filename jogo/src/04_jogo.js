@@ -5,7 +5,7 @@
 // =====================================================================
 let jogador = null;   // arqueiro (Muralha) ou herói (Batalha)
 const POSTOS = [new T.Vector3(-2.3, 0, 10.7), new T.Vector3(2.3, 0, 10.7), new T.Vector3(0, 0, 11.7)];
-const ehInimigoDe = b => b.time === 'inimigo' ? (o => o.time !== 'inimigo') : (o => o.time === 'inimigo');
+const ehInimigoDe = b => jogo.pvp ? (o => o.time !== b.time) : b.time === 'inimigo' ? (o => o.time !== 'inimigo') : (o => o.time === 'inimigo');
 const emCombate = o => o.vivo() && !o.naoLevanta && !o.afundando;
 
 Boneco.prototype.levantar = function () {
@@ -88,6 +88,7 @@ function posturaExtra(b, pose, dt) {
 const IA = {};
 Boneco.prototype.controlar = function (dt) {
   this.tempo += dt; this.tEstado += dt; this.carencia = Math.max(0, this.carencia - dt);
+  if (this.net) estadoRede(this, dt);   // online: corpos que o anfitrião comanda
   if (this.estado === 'morto') { this.forca = 0; return; }
   if (this.estado === 'caido') {
     this.forca = 0;
@@ -96,14 +97,14 @@ Boneco.prototype.controlar = function (dt) {
       if (this.tEstado > 35) morrer(this, this.ultimaFonte, false, 'sangrou');
       return;
     }
-    if (this.tEstado > 2.2) this.levantar();
+    if (this.tEstado > 2.2 && !this.net) this.levantar();
   } else if (this.estado === 'levantando') {
     this.forca = suave(0.1, 1.3, this.tEstado);
     if (this.tEstado > 1.5) { this.estado = 'ativo'; this.carencia = 0.8; this.forca = 1; }
   } else {
     this.tonto = Math.max(0, this.tonto - dt);
     this.forca = this.tonto > 0 ? 0.1 : Math.min(1, this.forca + dt * 2.5);
-    if (!this.congelado) IA[this.time](this, dt);
+    if (!this.congelado) (this.iaPropria || IA[this.time])(this, dt);
     this.velAlvo *= this.lentidao;
     this.rumo += clamp(angDif(this.rumo, this.rumoAlvo), -2.8 * dt, 2.8 * dt);
     this.vel += clamp(this.velAlvo - this.vel, -5 * dt, 5 * dt);
@@ -630,6 +631,7 @@ document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click'
 $('btnDeNovo').addEventListener('click', () => { iniciarAudio(); iniciarPartida(jogo.modoEscolhido || jogo.modo); });
 $('btnMenu').addEventListener('click', () => { jogo.estado = 'menu'; $('telaFim').hidden = true; $('telaInicio').hidden = false; $('txtRecorde').textContent = textoRecorde(); });
 $('btnPausa').addEventListener('click', () => {
+  if (jogo.rede) { $('telaPausa').hidden = !$('telaPausa').hidden; return; }   // online: o jogo não para para os outros
   if (jogo.estado === 'jogando') { jogo.estado = 'pausa'; $('telaPausa').hidden = false; }
   else if (jogo.estado === 'pausa') { jogo.estado = 'jogando'; $('telaPausa').hidden = true; }
 });
@@ -641,7 +643,7 @@ $('btnSom').addEventListener('click', () => {
   $('btnSom').setAttribute('aria-label', somLigado ? 'Som ligado' : 'Som desligado');
   iniciarAudio();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && jogo.estado === 'jogando') { jogo.estado = 'pausa'; $('telaPausa').hidden = false; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && jogo.estado === 'jogando' && !jogo.rede) { jogo.estado = 'pausa'; $('telaPausa').hidden = false; } });
 
 // ---------- Câmera ----------
 const camBase = new T.Vector3(), camAlvo = new T.Vector3();

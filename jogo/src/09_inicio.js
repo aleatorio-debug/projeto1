@@ -5,7 +5,7 @@
 // Para testes automáticos
 window.arqueiro = {
   jogo, passo, iniciar: m => iniciarPartida(m), cam: { base: camBase, alvo: camAlvo }, bonecos: BONECOS, pedacos: PEDACOS, flechas: FLECHAS, marcas: MARCAS,
-  heroi: () => jogador, entrada,
+  heroi: () => jogador, entrada, rede,
   tocar: (x, y) => { const info = mirarTela(x, y); disparar(info); return info; },
   atirarEm: (x, y, z, tipo) => { if (tipo) jogo.flecha = tipo; jogo.recarga = 0; disparar({ ponto: new T.Vector3(x, y, z), vel: new T.Vector3() }); },
   gerar: (tipo, x, z, time) => { const b = new Boneco(tipo, x, z, time === 'aliado' ? 0 : Math.PI, time || 'inimigo'); b.ofsX = 0; b.linhaTiro = 28; if (time === 'aliado') b.posto = b.raiz.clone(); return b; },

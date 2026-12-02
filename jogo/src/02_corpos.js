@@ -58,7 +58,7 @@ const TIPOS_BONECO = {
   escudeiro: { vida: 3.5, k: 1.02, moleza: 0.45, vel: 1.6, cor: { inimigo: '#8e3b33', aliado: '#33579b' }, capacete: '#4b5057', armadura: 'media', arma: 'espada', escudo: 'redondo', golpe: 1.1, dano: 4, cadencia: 1.1, pontos: 150, custo: 45 },
   arqueiro:  { vida: 2, k: 0.97, moleza: 0.5, vel: 2.6, cor: { inimigo: '#7a5a36', aliado: '#4f6f3a' }, capuz: { inimigo: '#55402a', aliado: '#3a5230' }, armadura: 'couro', arco: 1, aljava: 1, dano: 1, cadencia: 3.6, pontos: 150, custo: 40 },
   bruto:     { vida: 8, k: 1.32, moleza: 0.38, vel: 1.35, cor: { inimigo: '#64281f', aliado: '#283f78' }, capacete: '#3c4046', chifres: 1, armadura: 'pesada', arma: { inimigo: 'machado', aliado: 'martelo' }, golpe: 2.7, dano: 11, cadencia: 1.5, pontos: 300, custo: 90 },
-  heroi:     { vida: 14, k: 1.06, moleza: 0.3, vel: 3.6, cor: { aliado: '#2a4f9c', jogador: '#2a4f9c' }, capacete: '#d9dee6', crista: '#c8352a', armadura: 'pesada', arma: 'espada', escudo: 'retangular', golpe: 1.9, cadencia: 0.62, pontos: 0 },
+  heroi:     { vida: 14, k: 1.06, moleza: 0.3, vel: 3.6, cor: { aliado: '#2a4f9c', jogador: '#2a4f9c', p1: '#a3322a', p2: '#2f8a46', p3: '#7b3aa0', p4: '#c27a1a', p5: '#1f8a8a', p6: '#4d4d55', p7: '#b0487a' }, capacete: '#d9dee6', crista: '#c8352a', armadura: 'pesada', arma: 'espada', escudo: 'retangular', golpe: 1.9, cadencia: 0.62, pontos: 0 },
   jogador:   { vida: 5, k: 1.0, moleza: 0.25, vel: 0, cor: { jogador: '#3d7a59', aliado: '#3d7a59' }, capuz: { jogador: '#2e5c44', aliado: '#2e5c44' }, armadura: 'couro', arco: 1, aljava: 1, time: 'jogador' }
 };
 // Como cada arma pronta (Kenney) vai na mão: comprimento final (m), ponto de pegada no eixo Y do modelo,

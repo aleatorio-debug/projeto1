@@ -31,6 +31,7 @@ function atualizarArena(dt) {
     if (nivel > 1) { if (jogador && emCombate(jogador)) curar(jogador, 2); aviso('Nível ' + nivel, nivel === 3 ? 'Brutamontes e arqueiros na arena' : 'A horda ficou maior', 2000); som('trombeta', 0.6); }
     atualizarHud();
   }
+  if (jogo.pvp) return;   // duelo online: só os jogadores
   jogo.tSpawn -= dt;
   if (jogo.tSpawn <= 0) {
     const quantos = 1 + Math.floor((nivel - 1) / 2);

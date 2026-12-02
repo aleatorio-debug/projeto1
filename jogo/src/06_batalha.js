@@ -80,7 +80,7 @@ function alvoDoHeroi(b) {
   let melhor = null, nota = Infinity;
   _f.set(Math.sin(b.rumo), 0, Math.cos(b.rumo));
   for (const o of BONECOS) {
-    if (o.time !== 'inimigo' || !o.vivo() || o.afundando) continue;
+    if (!ehInimigoDe(b)(o) || !o.vivo() || o.afundando) continue;
     _d.subVectors(o.raiz, b.raiz); _d.y = 0;
     const d = _d.length();
     if (d > 3) continue;
@@ -92,7 +92,7 @@ function alvoDoHeroi(b) {
 function acharCaido(b) {
   let melhor = null, md = 2.1;
   for (const o of BONECOS) {
-    if (o.time !== 'inimigo' || !o.vivo() || o.afundando || o.estado !== 'caido') continue;
+    if (!ehInimigoDe(b)(o) || !o.vivo() || o.afundando || o.estado !== 'caido') continue;
     const d = o.pts[P.pelvis].distanceTo(b.pts[P.pelvis]);
     if (d < md) { md = d; melhor = o; }
   }
