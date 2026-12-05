@@ -1,0 +1,422 @@
+<meta charset="utf-8">
+<title>ATENA: A Ira dos Deuses</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@500;700&display=swap">
+<style>
+  /* Layout: jogo em tela cheia; placar no topo, flechas na base, telas de início/fim por cima.
+     Visual único de propósito (céu claro + painéis escuros), igual nos temas claro e escuro. */
+  :root {
+    --sky-top: #7fb8e6;
+    --sky-mid: #cfe6f5;
+    --sky-low: #f3e7cf;
+    --ink: #fdf7ea;
+    --ink-dim: #d9cfb8;
+    --panel: rgba(28, 22, 18, 0.62);
+    --panel-solid: #221b16;
+    --line: rgba(253, 247, 234, 0.18);
+    --gold: #f2b544;
+    --blood: #d8402f;
+    --wood: #b5793f;
+    --heal: #6fcf7a;
+    --font-display: "Cinzel", "Georgia", serif;
+    --font-body: "Inter", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 46%, var(--sky-low) 62%, #d9d2b4 100%);
+    background-color: var(--sky-mid);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+  #cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* Placar */
+  .hud {
+    position: fixed; left: 0; right: 0; top: 0;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px;
+    pointer-events: none;
+  }
+  .hud > * { pointer-events: auto; }
+  .bloco { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .onda { font: 700 13px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+  .barra { width: min(150px, 34vw); height: 9px; border-radius: 6px; background: rgba(0,0,0,.45); overflow: hidden; border: 1px solid var(--line); }
+  .barra i { display: block; height: 100%; width: 100%; background: var(--wood); transition: width .2s; }
+  .rot { font-size: 11px; color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.6); display: flex; gap: 6px; align-items: center; }
+  .coracoes { letter-spacing: 1px; color: var(--blood); font-size: 13px; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .pontos { text-align: center; font: 900 26px/1 var(--font-display); color: var(--ink); text-shadow: 0 2px 4px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; }
+  .combo { display: block; font: 700 12px/1.4 var(--font-body); color: var(--gold); min-height: 17px; }
+  .direita { display: flex; justify-content: flex-end; gap: 6px; }
+  .icone {
+    width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font: 700 15px/1 var(--font-body);
+    display: grid; place-items: center; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .icone:focus-visible, .flecha:focus-visible, .botao:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* Seletor de flechas */
+  .arsenal {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .flecha {
+    pointer-events: auto;
+    min-width: 72px; padding: 8px 10px 7px; border-radius: 14px;
+    border: 1.5px solid var(--line); background: var(--panel); color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    font: 700 12px/1 var(--font-body);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    position: relative; overflow: hidden;
+  }
+  .flecha small { font: 500 10px/1 var(--font-body); color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .flecha[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .flecha:disabled { opacity: .45; }
+  .flecha .carga { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--gold); transition: width .25s; }
+  .flecha svg { width: 22px; height: 16px; }
+
+  /* Mensagens no meio da tela */
+  .aviso {
+    position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%);
+    font: 900 clamp(22px, 7vw, 40px)/1.1 var(--font-display); color: var(--ink); text-align: center;
+    text-shadow: 0 3px 8px rgba(0,0,0,.6); pointer-events: none; white-space: nowrap;
+    opacity: 0; transition: opacity .25s, transform .25s;
+  }
+  .aviso.ver { opacity: 1; transform: translate(-50%, -58%); }
+  .aviso small { display: block; font: 700 14px/1.6 var(--font-body); color: var(--ink); letter-spacing: .02em; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 0 10px rgba(0,0,0,.45); }
+  .estalo {
+    position: fixed; left: 50%; top: 44%; transform: translate(-50%, -50%) scale(.8);
+    font: 900 clamp(18px, 5.5vw, 28px)/1 var(--font-display); color: var(--gold);
+    text-shadow: 0 2px 6px rgba(0,0,0,.65); pointer-events: none; opacity: 0; white-space: nowrap;
+  }
+  .estalo.ver { animation: estalo .9s ease-out forwards; }
+  @keyframes estalo { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.6); } 15% { opacity: 1; transform: translate(-50%,-50%) scale(1.08); } 70% { opacity: 1; transform: translate(-50%,-62%) scale(1); } 100% { opacity: 0; transform: translate(-50%,-80%) scale(1); } }
+  .dano { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .0); transition: box-shadow .35s; }
+  .dano.ver { box-shadow: inset 0 0 90px 20px rgba(216, 64, 47, .55); transition: none; }
+
+  [hidden] { display: none !important; }   /* telas escondidas somem de verdade */
+  /* Telas de início, pausa e fim */
+  .tela {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: radial-gradient(ellipse at 50% 40%, rgba(20,15,12,.35), rgba(20,15,12,.78));
+  }
+  .cartao {
+    width: min(420px, 100%); box-sizing: border-box; padding: 26px 22px 22px;
+    background: rgba(28, 22, 18, .88); border: 1px solid var(--line); border-radius: 20px;
+    text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.45);
+  }
+  .cartao h1 { margin: 0 0 4px; font: 900 clamp(28px, 8.5vw, 40px)/1.05 var(--font-display); color: var(--gold); text-wrap: balance; letter-spacing: .01em; }
+  .cartao h2 { margin: 0 0 6px; font: 900 28px/1.1 var(--font-display); color: var(--ink); }
+  .cartao p { margin: 0 0 14px; color: var(--ink-dim); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+  .regras { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 8px; text-align: left; font-size: 13.5px; color: var(--ink); }
+  .regras li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; line-height: 1.4; }
+  .regras b { color: var(--gold); font-weight: 700; }
+  .regras span.n { color: var(--gold); font: 900 14px/1.4 var(--font-display); }
+  .botao {
+    width: 100%; padding: 14px 16px; border-radius: 14px; border: 0; cursor: pointer;
+    background: var(--gold); color: #2a1d0c; font: 900 17px/1 var(--font-display); letter-spacing: .04em;
+  }
+  .botao.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 10px; font: 700 14px/1 var(--font-body); }
+  .recorde { margin-top: 12px; font-size: 12.5px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .placar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 18px; }
+  .placar div { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 12px; padding: 10px 4px; }
+  .placar b { display: block; font: 900 22px/1.1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .placar span { font-size: 11px; color: var(--ink-dim); }
+  .creditos { margin-top: 12px; font-size: 11px; color: var(--ink-dim); opacity: .8; }
+  .carregando { font: 700 13px/1 var(--font-body); color: var(--ink-dim); margin-top: 10px; min-height: 13px; }
+  .falha { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(216, 64, 47, 0.18); border: 1px solid rgba(216, 64, 47, 0.55);
+    font: 600 13px/1.4 var(--font-body); color: var(--ink); text-align: left; overflow-wrap: anywhere; }
+  .falha small { display: block; margin-top: 6px; color: var(--ink-dim); font-size: 11px; }
+  .falha button { margin-top: 8px; width: 100%; }
+  .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modos .botao.arena { grid-column: 1 / -1; background: #e8b04a; }
+  body.modo-arena .recrutas, body.modo-arena .ordens, body.modo-arena .ouro { display: none; }
+  .modos .botao.online { grid-column: 1 / -1; background: #8fc7e8; }
+  .placar { display: none; font: 600 11px/1.4 var(--font-body); color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.8); white-space: pre; font-variant-numeric: tabular-nums; }
+  body.modo-rede .placar { display: block; }
+  body:not(.modo-rede) #btnSairSala, body.modo-rede #btnReiniciar { display: none !important; }
+  .campo { display: grid; gap: 6px; text-align: left; font: 700 12px/1.2 var(--font-body); color: var(--ink-dim); margin: 12px 0; }
+  .campo input, .linha-codigo input { font: 700 16px/1.2 var(--font-body); padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--ink); min-width: 0; }
+  .linha-codigo { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 10px; }
+  .linha-codigo input { text-transform: lowercase; letter-spacing: .2em; text-align: center; }
+  .linha-codigo .botao { width: auto; margin: 0; padding: 0 18px; }
+  .codigo-sala { font: 700 14px/1.4 var(--font-body); color: var(--ink); margin: 6px 0 10px; }
+  .codigo-sala b { font: 900 26px/1 var(--font-display); color: var(--gold); letter-spacing: .12em; }
+  .lista-jog { list-style: none; margin: 0 0 12px; padding: 0; text-align: left; display: grid; gap: 6px; }
+  .lista-jog li { padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.07); font: 600 14px/1.3 var(--font-body); color: var(--ink); overflow-wrap: anywhere; }
+  .lista-jog li small { color: var(--gold); margin-left: 6px; }
+  .modos .botao { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 14px 8px; }
+  .modos .botao small { font: 600 11.5px/1.3 var(--font-body); letter-spacing: 0; color: #4a3514; }
+  .modos .botao.sec2 { background: #d8d0bf; }
+  .estado { font-size: 11px; color: var(--gold); text-shadow: 0 1px 2px rgba(0,0,0,.7); min-height: 13px; max-width: 46vw; line-height: 1.3; }
+  .ouro { font: 700 12px/1 var(--font-body); color: #ffd56a; text-shadow: 0 1px 2px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
+
+  /* Modo Batalha: joystick, ações, ordens e recrutas */
+  .batalha-hud { position: fixed; inset: 0; pointer-events: none; }
+  body:not(.modo-batalha) .batalha-hud, body:not(.modo-batalha) .ouro, body:not(.modo-batalha) .estado { display: none; }
+  body.modo-batalha .arsenal, body.modo-batalha .coracoes { display: none; }
+  .recrutas {
+    position: absolute; left: 0; right: 0; top: calc(92px + env(safe-area-inset-top, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;
+  }
+  .recruta, .ordem, .acao { pointer-events: auto; cursor: pointer; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .recruta { min-width: 58px; padding: 6px 8px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 11px/1 var(--font-body); }
+  .recruta small { font: 600 10px/1 var(--font-body); color: #ffd56a; font-variant-numeric: tabular-nums; }
+  .recruta:disabled { opacity: .45; }
+  .ordens { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(196px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 6px; }
+  .ordem { padding: 8px 12px; border-radius: 12px; font: 700 12px/1 var(--font-body); text-align: center; min-width: 84px; }
+  .ordem[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; color: var(--gold); }
+  .joystick { position: absolute; left: max(18px, env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: 132px; height: 132px; border-radius: 50%; pointer-events: auto; touch-action: none; background: radial-gradient(circle, rgba(28,22,18,.35) 0%, rgba(28,22,18,.55) 70%); border: 1.5px solid var(--line); }
+  .joy-pino { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(253,247,234,.85); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .acoes { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 8px; align-items: end; justify-items: center; }
+  .acao { border-radius: 50%; width: 62px; height: 62px; display: grid; place-items: center; font: 800 12px/1.05 var(--font-body); text-align: center; touch-action: none; }
+  .acao.grande { width: 96px; height: 96px; grid-row: 1 / span 2; grid-column: 2; font-size: 15px; background: rgba(160, 40, 30, .78); border-color: rgba(255,210,180,.35); }
+  .acao.grande small { display: block; font: 600 9.5px/1.15 var(--font-body); opacity: .85; margin-top: 3px; }
+  .acao.grande.carregado { box-shadow: 0 0 0 4px var(--gold), 0 0 24px rgba(242,181,68,.7); }
+  .acao.destaque { background: rgba(242,181,68,.92); color: #2a1d0c; border-color: var(--gold); animation: pulsa .8s ease-in-out infinite alternate; }
+  @keyframes pulsa { from { transform: scale(1); } to { transform: scale(1.08); } }
+  .acao:disabled { opacity: .45; }
+  @media (prefers-reduced-motion: reduce) { .acao.destaque { animation: none; } }
+  .mira { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; display: none; }
+  .mira::before, .mira::after { content: ""; position: absolute; background: rgba(253,247,234,.85); box-shadow: 0 0 2px rgba(0,0,0,.8); }
+  .mira::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  .mira::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  body.primeira-pessoa.modo-batalha .mira { display: block; }
+  #btnVista[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+  /* ===== ATENA ===== */
+  body { background: linear-gradient(180deg, #3a2a3a 0%, #b4664a 45%, #e8b37a 62%, #c9a676 100%); }
+  .arsenal, .recrutas, .ordens, #coracoes, #txtOuro, #estadoHeroi, #placarRede, #btnVista, #rotBarra, .hud .barra, .mira { display: none !important; }
+  .hud { align-items: flex-start; }
+  .barras-atena { display: none; position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(56vw, 300px); flex-direction: column; gap: 4px; pointer-events: none; z-index: 3; }
+  body.modo-atena.jogando .barras-atena { display: flex; }
+  .barras-atena .b { position: relative; height: 9px; border-radius: 5px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.25); overflow: hidden; }
+  .barras-atena .b.vida { height: 13px; }
+  .barras-atena .b i { position: absolute; inset: 0 auto 0 0; width: 100%; transition: width .15s; }
+  .b.vida i { background: linear-gradient(90deg, #8a1010, #e3262b); }
+  .b.folego i { background: linear-gradient(90deg, #2f7a3a, #7ad36a); }
+  .b.favor i { background: linear-gradient(90deg, #a8781c, #ffd27a); box-shadow: 0 0 8px #ffd27a; }
+  .barras-atena .rot { font: 700 9px/1 var(--font-body); color: var(--ink); letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 1px 2px #000; display: flex; justify-content: space-between; }
+  .chefe { position: fixed; top: calc(70px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(80vw, 380px); pointer-events: none; text-align: center; font: 900 14px/1 var(--font-display); color: #ffb08a; text-shadow: 0 2px 4px #000; z-index: 3; }
+  .chefe .b { height: 12px; border-radius: 6px; background: rgba(0,0,0,.6); border: 1px solid #ff7a4a; margin-top: 4px; overflow: hidden; }
+  .chefe .b i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #5a0808, #ff3a10); transition: width .2s; }
+  #hudCorpo { display: none; position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); top: calc(64px + env(safe-area-inset-top, 0px)); width: 122px; pointer-events: none; z-index: 3; }
+  body.modo-atena.jogando #hudCorpo { display: block; }
+  .vivos { font: 700 11px/1 var(--font-body); color: var(--ink-dim); }
+  body.modo-atena .acoes { grid-template-columns: repeat(3, auto); grid-template-rows: repeat(3, auto); gap: 7px; }
+  body.modo-atena .acao { width: 56px; height: 56px; font-size: 11px; }
+  body.modo-atena .acao.grande { width: 92px; height: 92px; grid-row: 2 / span 2; grid-column: 3; }
+  body.modo-atena #btnPoder { grid-column: 3; grid-row: 1; width: 64px; height: 64px; background: rgba(90,70,20,.75); border-color: rgba(255,210,122,.4); font-size: 10px; }
+  #btnPoder.pronto { background: rgba(242,181,68,.95); color: #2a1d0c; box-shadow: 0 0 18px rgba(255,210,122,.9); animation: pulsa .7s ease-in-out infinite alternate; }
+  #btnPoder small, #btnPegar small { display: block; font: 600 8.5px/1.1 var(--font-body); }
+  #btnDefesa.ativo, #btnAgachar[aria-pressed="true"] { background: rgba(60,110,190,.85); border-color: #9cc4ff; }
+  #btnEsquiva { background: rgba(40,90,60,.75); }
+  #btnPegar { background: rgba(242,181,68,.92); color: #2a1d0c; }
+  body:not(.modo-atena) #btnEsquiva, body:not(.modo-atena) #btnDefesa, body:not(.modo-atena) #btnAgachar, body:not(.modo-atena) #btnPoder { display: none; }
+  .cartao.atena { max-width: 430px; max-height: 92vh; overflow-y: auto; }
+  .cartao.atena h1 { font-size: clamp(26px, 8vw, 38px); background: linear-gradient(180deg, #ffe7a8, #d99a2a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .cartao.atena .sub { font: 700 13px/1.2 var(--font-display); color: #ffb08a; letter-spacing: .25em; margin: -2px 0 12px; }
+  .escolha { margin: 10px 0 4px; font: 700 11px/1 var(--font-body); color: var(--ink-dim); text-transform: uppercase; letter-spacing: .1em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { min-height: 34px; padding: 0 11px; border-radius: 17px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: 600 12px/1 var(--font-body); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--gold); color: #2a1d0c; border-color: var(--gold); }
+  .modos.atena { grid-template-columns: 1fr; margin-top: 14px; }
+  .modos.atena .botao { background: #e8b04a; }
+  .modos.atena .botao.boss { background: #d8573a; color: #fff; }
+  .modos.atena .botao.boss small { color: #ffe3d6; }
+</style>
+
+<canvas id="cena" aria-label="Arena de gladiadores"></canvas>
+
+<div class="hud">
+  <div class="bloco">
+    <span class="onda" id="txtOnda">Onda 1</span>
+    <span class="rot" id="rotBarra">Barricada</span>
+    <span class="barra" aria-hidden="true"><i id="barraPortao"></i></span>
+    <span class="coracoes" id="coracoes" aria-label="Vida do arqueiro">♥♥♥♥♥</span>
+    <span class="ouro" id="txtOuro"></span>
+    <span class="estado" id="estadoHeroi" aria-live="polite"></span>
+    <span class="placar" id="placarRede" aria-live="polite"></span>
+  </div>
+  <div class="pontos"><span id="txtPontos">0</span><span class="combo" id="txtCombo"></span></div>
+  <div class="direita">
+    <button class="icone" id="btnVista" type="button" aria-label="Primeira pessoa" aria-pressed="false" title="Câmera (V)">1P</button>
+    <button class="icone" id="btnSom" type="button" aria-label="Som ligado" title="Som">♪</button>
+    <button class="icone" id="btnPausa" type="button" aria-label="Pausar" title="Pausar">II</button>
+  </div>
+</div>
+
+<div class="arsenal" role="group" aria-label="Tipo de flecha">
+  <button class="flecha" type="button" data-flecha="normal" aria-pressed="true">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 8h15M14 4l5 4-5 4M2 5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Flecha<small>∞</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="tripla" aria-pressed="false">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 3h13M2 8h15M2 13h13M13 1l3 2-3 2M15 6l3 2-3 2M13 11l3 2-3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Tripla<small id="qtdTripla">×3</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="explosiva" aria-pressed="false">
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M2 8h11M2 5l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="17" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M17 2.5v-1M21.5 4l1-1M21.5 12l1 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    Explosiva<small id="qtdExplosiva">×2</small>
+  </button>
+  <button class="flecha" type="button" data-flecha="chuva" aria-pressed="false" disabled>
+    <svg viewBox="0 0 22 16" aria-hidden="true"><path d="M5 1v9M11 3v10M17 1v9M3 8l2 3 2-3M9 11l2 3 2-3M15 8l2 3 2-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Chuva<small id="qtdChuva">0/8</small><span class="carga" id="cargaChuva"></span>
+  </button>
+</div>
+
+<div class="batalha-hud">
+  <div class="recrutas" role="group" aria-label="Recrutar soldados">
+    <button class="recruta" type="button" data-recruta="soldado">Soldado<small>30</small></button>
+    <button class="recruta" type="button" data-recruta="lanceiro">Lanceiro<small>35</small></button>
+    <button class="recruta" type="button" data-recruta="escudeiro">Escudeiro<small>45</small></button>
+    <button class="recruta" type="button" data-recruta="arqueiro">Arqueiro<small>40</small></button>
+    <button class="recruta" type="button" data-recruta="bruto">Brutamontes<small>90</small></button>
+  </div>
+  <div class="ordens" role="group" aria-label="Ordens para o exército">
+    <button class="ordem" type="button" data-ordem="seguir" aria-pressed="true">Seguir</button>
+    <button class="ordem" type="button" data-ordem="segurar" aria-pressed="false">Segurar</button>
+    <button class="ordem" type="button" data-ordem="atacar" aria-pressed="false">Atacar</button>
+  </div>
+  <div class="joystick" id="joystick" aria-label="Andar"><div class="joy-pino" id="joyPino"></div></div>
+  <div class="acoes">
+    <button class="acao destaque" type="button" id="btnFinalizar" hidden>Finalizar</button>
+    <button class="acao" type="button" id="btnPegar" hidden>Pegar<small id="nomePegar"></small></button>
+    <button class="acao" type="button" id="btnPoder">Poder<small id="txtPoder"></small></button>
+    <button class="acao" type="button" id="btnAgachar" aria-pressed="false">Agachar</button>
+    <button class="acao" type="button" id="btnDefesa">Defesa<small>no tempo: apara</small></button>
+    <button class="acao" type="button" id="btnChute">Chute</button>
+    <button class="acao" type="button" id="btnEsquiva">Esquiva</button>
+    <button class="acao grande" type="button" id="btnAtacar">Atacar<small>segure: pesado</small></button>
+  </div>
+</div>
+
+<div class="barras-atena" aria-hidden="true">
+  <div class="rot"><span id="txtVivos" class="vivos"></span><span>Vida</span></div>
+  <div class="b vida"><i id="barraVida"></i></div>
+  <div class="b folego"><i id="barraFolego"></i></div>
+  <div class="b favor"><i id="barraFavor"></i></div>
+</div>
+<div class="chefe" id="caixaChefe" hidden>MINOTAURO<div class="b"><i id="barraChefe"></i></div></div>
+<div id="hudCorpo" aria-label="Dano no corpo"></div>
+<div class="mira" aria-hidden="true"></div>
+<div class="dano" id="vinheta"></div>
+<div class="aviso" id="aviso"></div>
+<div class="estalo" id="estalo"></div>
+
+<div class="tela" id="telaInicio">
+  <div class="cartao atena">
+    <h1>ATENA</h1>
+    <div class="sub">A IRA DOS DEUSES</div>
+    <p>Arena de gladiadores. Todos lutam contra todos: corte onde acertar, use as brechas das armaduras e os dons de Atena.</p>
+    <div class="escolha">Sua arma</div>
+    <div class="chips" id="escolhaArma"></div>
+    <div class="escolha">Dom de Atena</div>
+    <div class="chips" id="escolhaPoder"></div>
+    <div class="modos atena">
+      <button class="botao" type="button" data-atena="atena" disabled>Arena<small>ondas de gladiadores, todos contra todos</small></button>
+      <button class="botao boss" type="button" data-atena="minotauro" disabled>Chefe: Minotauro<small>a fera do labirinto na arena</small></button>
+    </div>
+    <ul class="regras">
+      <li><span class="n">⚔</span><span><b>Atacar</b>: cada toque é um golpe numa direção diferente (combo). O joystick escolhe: frente estoca, lado corta na horizontal, trás sobe. Segure para o golpe pesado.</span></li>
+      <li><span class="n">⛨</span><span><b>Defesa</b> segura o golpe; apertar bem na hora <b>apara</b> e abre o contra-ataque. <b>Esquiva</b> rola para o lado do joystick. <b>Agachar</b> faz golpes altos passarem por cima.</span></li>
+      <li><span class="n">✚</span><span>O boneco ao lado mostra onde você foi ferido: pernas feridas deixam você lento, braço ferido erra mais, peito ferido cansa mais. Toque no kit para se curar.</span></li>
+    </ul>
+    <div class="carregando" id="txtCarregando">Preparando a arena…</div>
+    <div class="falha" id="caixaFalha" role="alert" hidden></div>
+    <div class="recorde" id="txtRecorde"></div>
+    <div class="creditos">Arena: modelos Kenney (CC0) · armas, corpos e efeitos feitos no jogo</div>
+  </div>
+</div>
+
+<div class="tela" id="telaPausa" hidden>
+  <div class="cartao">
+    <h2>Pausado</h2>
+    <p>A batalha espera por você.</p>
+    <button class="botao" id="btnVoltar" type="button">Continuar</button>
+    <button class="botao sec" id="btnReiniciar" type="button">Recomeçar</button>
+  </div>
+</div>
+
+<div class="tela" id="telaFim" hidden>
+  <div class="cartao">
+    <h2 id="txtFimTitulo">A barricada caiu</h2>
+    <p id="txtFimSub">Os invasores passaram.</p>
+    <div class="placar">
+      <div><b id="fimPontos">0</b><span>pontos</span></div>
+      <div><b id="fimOnda">1</b><span>onda</span></div>
+      <div><b id="fimAbates">0</b><span>abates</span></div>
+    </div>
+    <button class="botao" id="btnDeNovo" type="button">Jogar de novo</button>
+    <button class="botao sec" id="btnMenu" type="button">Menu</button>
+    <div class="recorde" id="txtRecordeFim"></div>
+  </div>
+</div>
+
+<script>
+// Guarda de abertura: se algo falhar no celular, mostra o motivo na tela em vez de travar em "Carregando".
+(function () {
+  var mostrado = false, pronto = false;
+  window.__jogoPronto = function () { pronto = true; };
+  window.__falhaJogo = function (titulo, detalhe) {
+    if (mostrado) return;
+    mostrado = true;
+    var mostrar = function () {
+      var c = document.getElementById('caixaFalha'), t = document.getElementById('txtCarregando');
+      if (!c) return;
+      if (t) t.textContent = '';
+      c.hidden = false;
+      c.textContent = titulo;
+      if (detalhe) { var d = document.createElement('small'); d.textContent = detalhe; c.appendChild(d); }
+      var b = document.createElement('button');
+      b.className = 'botao'; b.type = 'button'; b.textContent = 'Tentar de novo';
+      b.onclick = function () { location.reload(); };
+      c.appendChild(b);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mostrar); else mostrar();
+  };
+  window.addEventListener('error', function (e) {
+    if (pronto) return;
+    var alvo = e && e.target;
+    if (alvo && alvo !== window && alvo.tagName && alvo.tagName !== 'SCRIPT') return; // fonte ou imagem que faltou: o jogo segue
+    if (alvo && alvo.tagName === 'SCRIPT') { window.__falhaJogo('Não consegui baixar uma parte do jogo.', 'Confira a internet e toque em Tentar de novo. (' + alvo.src.split('/').pop() + ')'); return; }
+    window.__falhaJogo('O jogo encontrou um erro ao abrir.', (e && e.message ? e.message : 'erro') + (e && e.lineno ? ' (linha ' + e.lineno + ')' : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    if (pronto) return;
+    window.__falhaJogo('O jogo encontrou um erro ao abrir.', String(e && e.reason && (e.reason.message || e.reason)));
+  });
+  try {
+    var tc = document.createElement('canvas');
+    if (!(window.WebGLRenderingContext && (tc.getContext('webgl') || tc.getContext('experimental-webgl')))) {
+      window.__falhaJogo('Este navegador não conseguiu ligar o 3D (WebGL).', 'Tente abrir no Chrome ou no Safari atualizados, ou em outro aparelho. Se estiver no modo economia de bateria, desligue e tente de novo.');
+    }
+  } catch (err) { /* segue: o próprio jogo avisa se o 3D falhar */ }
+  setTimeout(function () {
+    if (pronto || mostrado) return;
+    var t = document.getElementById('txtCarregando');
+    if (t) t.textContent = 'Está demorando… a internet pode estar lenta. Se não abrir, recarregue a página.';
+  }, 25000);
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script>
+if (typeof THREE === 'undefined' || !THREE.GLTFLoader || !THREE.BufferGeometryUtils) window.__falhaJogo('Não consegui baixar o motor 3D do jogo.', 'Confira a internet e toque em Tentar de novo.');
+</script>
