@@ -680,7 +680,7 @@
         if (noChao) { p.x = q.x + (p.x - q.x) * 0.9; p.z = q.z + (p.z - q.z) * 0.9; }
         // Músculos: mola até a pose-alvo e amortecimento da velocidade do alvo
         if (kb > 0) {
-          const w = PONTOS[i][5];
+          const w = PONTOS[i][5] * plantar[i];
           p.lerp(alvos[i], kb * w);
           _v.subVectors(p, q);
           _vg.subVectors(alvos[i], alvosAnt[i]).multiplyScalar(escalaVel);
@@ -714,7 +714,73 @@
   const raiz = new THREE.Vector3(0, 0, 0);
   let rumo = 0, rumoAlvo = 0, vel = 0, velAlvo = 0, fase = 0, tempo = 0;
   const _e = new THREE.Euler(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _off = new THREE.Vector3();
-  function poseFantasma(pose) {
+  // ---------- Pés no terreno ----------
+  // A pose é montada como se o chão fosse plano na altura da raiz. Aqui cada pé
+  // sobe ou desce até o chão que está embaixo dele, o quadril desce o quanto for
+  // preciso para a perna mais baixa alcançar, e joelho é refeito por cinemática
+  // inversa de dois ossos (o joelho continua apontando para onde a pose mandava).
+  let pesTerreno = true, descidaQuadril = 0, ajusteChao = 0;
+  const plantar = new Float32Array(NP).fill(1);   // pé apoiado no chão é puxado com mais força para o lugar certo
+  const PERNAS = ['L', 'R'].map(s => ({
+    hip: idx['hip' + s], knee: idx['knee' + s], ankle: idx['ankle' + s], toe: idx['toe' + s],
+    l1: R('hip' + s, 'knee' + s), l2: R('knee' + s, 'ankle' + s), lpe: R('ankle' + s, 'toe' + s)
+  }));
+  const PERNA_IDX = new Set(PERNAS.flatMap(L => [L.knee, L.ankle, L.toe]));
+  const _ha = new THREE.Vector3(), _pl = new THREE.Vector3(), _dp = new THREE.Vector3();
+  function pesNoTerreno(chaoY, dt, noAr) {
+    // 1) cada ponto do pé acompanha o chão embaixo dele (o pé inclina junto com a rampa)
+    for (const L of PERNAS) {
+      const a = alvos[L.ankle], t = alvos[L.toe];
+      a.y += altura(a.x, a.z) - chaoY;
+      t.y += altura(t.x, t.z) - chaoY;
+      _dp.subVectors(t, a);
+      if (_dp.y < -L.lpe * 0.85) _dp.y = -L.lpe * 0.85;       // degrau alto: o pé não fica de ponta
+      t.copy(a).addScaledVector(_dp, L.lpe / (_dp.length() || 1));
+      const minT = altura(t.x, t.z) + PONTOS[L.toe][3];
+      if (t.y < minT) t.y = minT;
+    }
+    // 1b) o corpo inteiro desce até o pé mais baixo encostar no chão (menos no pulo,
+    //     que tem fase no ar de propósito): assim ele não corre "flutuando"
+    if (!noAr) {
+      let folga = Infinity;
+      for (const L of PERNAS) for (const i of [L.ankle, L.toe]) folga = Math.min(folga, alvos[i].y - PONTOS[i][3] - altura(alvos[i].x, alvos[i].z));
+      folga = Math.min(0.25, Math.max(-0.05, folga));
+      // muda no máximo 1,2 m/s: um salto no alvo viraria um tranco no corpo
+      ajusteChao += Math.max(-1.2 * dt, Math.min(1.2 * dt, folga - ajusteChao));
+    } else ajusteChao += Math.max(-1.2 * dt, Math.min(1.2 * dt, -ajusteChao));
+    if (Math.abs(ajusteChao) > 1e-4) for (let i = 0; i < NP; i++) alvos[i].y -= ajusteChao;
+    // 2) quanto o quadril precisa descer para as duas pernas alcançarem os pés
+    let precisa = 0;
+    for (const L of PERNAS) {
+      const h = alvos[L.hip], a = alvos[L.ankle], lmax = (L.l1 + L.l2) * 0.985;
+      const dxz2 = (a.x - h.x) ** 2 + (a.z - h.z) ** 2;
+      precisa = Math.max(precisa, h.y - a.y - Math.sqrt(Math.max(0, lmax * lmax - dxz2)));
+    }
+    precisa = Math.min(precisa, 0.45);
+    descidaQuadril += Math.max(-0.8 * dt, Math.min(2 * dt, precisa - descidaQuadril));
+    if (descidaQuadril > 1e-4) for (let i = 0; i < NP; i++) if (!PERNA_IDX.has(i)) alvos[i].y -= descidaQuadril;
+    // pé que deveria estar apoiado ganha mais força (senão o corpo corre na ponta dos pés, no ar)
+    for (const L of PERNAS) for (const i of [L.ankle, L.toe]) plantar[i] = alvos[i].y - PONTOS[i][3] - altura(alvos[i].x, alvos[i].z) < 0.02 ? 3 : 1;
+    // 3) joelho por cinemática inversa
+    for (const L of PERNAS) {
+      const h = alvos[L.hip], k = alvos[L.knee], a = alvos[L.ankle], t = alvos[L.toe];
+      _ha.subVectors(a, h);
+      let d = _ha.length();
+      const dmax = (L.l1 + L.l2) * 0.999, dmin = Math.abs(L.l1 - L.l2) + 0.02;
+      if (d > dmax || d < dmin) {           // fora do alcance: o pé fica o mais perto possível
+        const nd = Math.min(dmax, Math.max(dmin, d));
+        _dp.copy(a); a.copy(h).addScaledVector(_ha, nd / (d || 1)); _dp.subVectors(a, _dp); t.add(_dp);
+        _ha.subVectors(a, h); d = nd;
+      }
+      _ha.divideScalar(d);
+      _pl.subVectors(k, h); _pl.addScaledVector(_ha, -_pl.dot(_ha));
+      if (_pl.lengthSq() < 1e-6) _pl.set(Math.sin(rumo), 0, Math.cos(rumo)).addScaledVector(_ha, -_ha.dot(_pl.set(Math.sin(rumo), 0, Math.cos(rumo))));
+      _pl.normalize();
+      const cosA = Math.min(1, Math.max(-1, (L.l1 * L.l1 + d * d - L.l2 * L.l2) / (2 * L.l1 * d)));
+      k.copy(h).addScaledVector(_ha, L.l1 * cosA).addScaledVector(_pl, L.l1 * Math.sqrt(1 - cosA * cosA));
+    }
+  }
+  function poseFantasma(pose, dt, noAr) {
     _qy.setFromAxisAngle(_up, rumo);
     for (const b of NOMES) {
       const e = pose[b] || ZERO;
@@ -727,6 +793,7 @@
     ossos.Hips.position.set(raiz.x + _off.x, chaoY + QUADRIL_Y + q[1], raiz.z + _off.z);
     for (let i = 0; i < NP; i++) alvosAnt[i].copy(alvos[i]);
     lerPontos(alvos);
+    if (pesTerreno) pesNoTerreno(chaoY, Math.min(dt || 1 / 60, 0.05), noAr); else { plantar.fill(1); ajusteChao = descidaQuadril = 0; }
   }
 
   // Corpo começa em pé, no centro
@@ -866,7 +933,7 @@
       acaoPeso = Math.min(1, acaoPeso + dt / 0.3);
       pose = misturar(pose, acao.def.fn(t), acaoPeso);
     }
-    poseFantasma(pose);
+    poseFantasma(pose, dt, acao.nome === 'pular' && estado === 'ativo');
   }
 
   // ======================================================================
@@ -1055,6 +1122,11 @@
     acao: n => { automatico = false; definirAcao(n); marcar(); },
     automatico: v => { automatico = v; tDecisao = 0; marcar(); atualizarInfo(); },
     terreno: novoTerreno, empurrar, levantar, cair: () => cair(true),
+    pesNoTerreno: v => { pesTerreno = !!v; },
+    // folga entre a sola de cada pé e o chão (para testes)
+    _pes: () => PERNAS.map(L => Math.min(...[L.ankle, L.toe].map(i => pts[i].y - PONTOS[i][3] - altura(pts[i].x, pts[i].z)))),
+    _pesAlvo: () => PERNAS.map(L => Math.min(...[L.ankle, L.toe].map(i => alvos[i].y - PONTOS[i][3] - altura(alvos[i].x, alvos[i].z)))),
+    _altura: altura, _pontos: () => pts.map(v => v.toArray()), _camera: (az, el, d) => { azimute = az; elevacao = el; distBase = d; redimensionar(); },
     _passo: passo, _estado: () => ({ estado, acao: acao.nome, vel, raiz: raiz.toArray(), pelvis: pts[idx.pelvis].toArray(), altQ: pts[idx.pelvis].y - altura(pts[idx.pelvis].x, pts[idx.pelvis].z), desvio: pts[idx.chest].distanceTo(alvos[idx.chest]), incl: _tu.y, chest: pts[idx.chest].toArray(), tipo: tipo.nome })
   };
 

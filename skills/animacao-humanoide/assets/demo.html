@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Animações com pés no terreno</title>
+<style>
+  :root { --bg: #e9ebef; --fg: #2b2f36; --painel: rgba(255,255,255,.8); --linha: rgba(0,0,0,.12); --destaque: #d9480f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1e23; --fg: #e3e6eb; --painel: rgba(30,33,39,.8); --linha: rgba(255,255,255,.14); --destaque: #ff8a4c; } }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  nav { position: fixed; left: 16px; right: 16px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  button { font: inherit; color: var(--fg); background: var(--painel); border: 1px solid var(--linha); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--destaque); color: var(--destaque); }
+  #info { position: fixed; top: 16px; left: 16px; right: 16px; font-size: 13px; }
+</style>
+</head>
+<body>
+<canvas id="cena"></canvas>
+<div id="info"></div>
+<nav id="botoes"></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="animacao.js"></script>
+<script>
+(function () {
+  const A = AnimacaoHumanoide, T = THREE;
+  const renderer = new T.WebGLRenderer({ canvas: document.getElementById('cena'), antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+  const cena = new T.Scene(), camera = new T.PerspectiveCamera(35, 1, 0.1, 100);
+  cena.background = new T.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  cena.add(new T.HemisphereLight(0xffffff, 0x888888, 0.8));
+  const sol = new T.DirectionalLight(0xffffff, 0.8); sol.position.set(2, 4, 3); sol.castShadow = true; cena.add(sol); cena.add(sol.target);
+
+  // Terreno: colinas
+  const altura = (x, z) => 0.35 * Math.sin(x * 0.55) * Math.cos(z * 0.4) + 0.18 * Math.sin(x * 1.3 + z * 0.9);
+  const geo = new T.PlaneGeometry(40, 40, 160, 160); geo.rotateX(-Math.PI / 2);
+  const P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) P.setY(i, altura(P.getX(i), P.getZ(i)));
+  geo.computeVertexNormals();
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g2 = cv.getContext('2d'); g2.fillStyle = '#b7bec9'; g2.fillRect(0, 0, 64, 64); g2.fillStyle = '#8d96a3'; g2.fillRect(0, 0, 64, 2); g2.fillRect(0, 0, 2, 64);
+  const grade = new T.CanvasTexture(cv); grade.wrapS = grade.wrapT = T.RepeatWrapping; grade.repeat.set(80, 80);
+  const chao = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0xffffff, map: grade, roughness: 1 })); chao.receiveShadow = true; cena.add(chao);
+
+  // Boneco simples: 19 ossos (nomes Mixamo) e peças presas a cada osso
+  const raiz = new T.Group(); cena.add(raiz);
+  const ossos = {}, pm = {}, v = (x, y, z) => new T.Vector3(x, y, z || 0);
+  function osso(n, pai, p) { const b = new T.Bone(); b.position.copy(p); if (pai) b.position.sub(pm[pai]); (pai ? ossos[pai] : raiz).add(b); ossos[n] = b; pm[n] = p.clone(); }
+  osso('Hips', null, v(0, 0.93)); osso('Spine', 'Hips', v(0, 1.05)); osso('Chest', 'Spine', v(0, 1.22)); osso('Neck', 'Chest', v(0, 1.46)); osso('Head', 'Neck', v(0, 1.56));
+  for (const [l, s] of [['Left', 1], ['Right', -1]]) {
+    osso(l + 'Shoulder', 'Chest', v(0.05 * s, 1.40)); osso(l + 'Arm', l + 'Shoulder', v(0.19 * s, 1.40)); osso(l + 'ForeArm', l + 'Arm', v(0.225 * s, 1.12, -0.01)); osso(l + 'Hand', l + 'ForeArm', v(0.24 * s, 0.875, 0.02));
+    osso(l + 'UpLeg', 'Hips', v(0.095 * s, 0.90)); osso(l + 'Leg', l + 'UpLeg', v(0.09 * s, 0.50, 0.005)); osso(l + 'Foot', l + 'Leg', v(0.085 * s, 0.085, -0.01));
+  }
+  const mat = new T.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.6 });
+  function peca(nome, geo, p, q) { const m = new T.Mesh(geo, mat); m.castShadow = true; m.position.copy(p).sub(pm[nome]); if (q) m.quaternion.copy(q); ossos[nome].add(m); }
+  function membro(nome, de, ate, r) { const d = new T.Vector3().subVectors(pm[ate], pm[de]); peca(nome, new T.CylinderGeometry(r, r * 0.8, d.length(), 12), pm[de].clone().addScaledVector(d, 0.5), new T.Quaternion().setFromUnitVectors(v(0, 1, 0), d.clone().normalize())); }
+  peca('Hips', new T.SphereGeometry(0.15, 16, 12), v(0, 0.97)); peca('Chest', new T.SphereGeometry(0.17, 16, 12), v(0, 1.3)); peca('Head', new T.SphereGeometry(0.11, 16, 12), v(0, 1.66));
+  for (const l of ['Left', 'Right']) {
+    membro(l + 'Arm', l + 'Arm', l + 'ForeArm', 0.045); membro(l + 'ForeArm', l + 'ForeArm', l + 'Hand', 0.035);
+    membro(l + 'UpLeg', l + 'UpLeg', l + 'Leg', 0.07); membro(l + 'Leg', l + 'Leg', l + 'Foot', 0.05);
+    const pe = new T.Mesh(new T.BoxGeometry(0.09, 0.06, 0.24), mat); pe.castShadow = true; pe.position.set(0, -0.055, 0.06); ossos[l + 'Foot'].add(pe);
+  }
+  const rig = A.prepararRig(ossos);
+
+  // Controle
+  let acao = 'andar', def = A.POSES.andar, tAcao = 0, pes = true, x = 0, z = 0, rumo = 0, vel = 0, fase = 0, tempo = 0;
+  const info = document.getElementById('info'), nav = document.getElementById('botoes');
+  const botoes = {};
+  function botao(rotulo, f) { const b = document.createElement('button'); b.textContent = rotulo; b.onclick = f; nav.appendChild(b); return b; }
+  for (const n of ['parado', 'andar', 'correr', 'pular', 'agachar', 'dancar', 'acenar', 'aleatoria']) botoes[n] = botao(n === 'aleatoria' ? 'Aleatória' : n[0].toUpperCase() + n.slice(1), () => { acao = n; def = n === 'aleatoria' ? A.gerarAleatoria() : A.POSES[n]; tAcao = 0; marcar(); });
+  const bPes = botao('Pés no terreno', () => { pes = !pes; rig.ajuste = rig.descida = 0; marcar(); });
+  function marcar() { for (const n in botoes) botoes[n].setAttribute('aria-pressed', String(n === acao)); bPes.setAttribute('aria-pressed', String(pes)); }
+  marcar();
+
+  const relogio = new T.Clock();
+  function quadro() {
+    const dt = Math.min(relogio.getDelta(), 0.05);
+    tempo += dt; tAcao += dt;
+    const velAlvo = acao === 'andar' ? 1.3 : acao === 'correr' ? 3.3 : 0;
+    vel += Math.max(-3 * dt, Math.min(3 * dt, velAlvo - vel));
+    rumo += 0.25 * dt * Math.sin(tempo * 0.3);
+    x += Math.sin(rumo) * vel * dt; z += Math.cos(rumo) * vel * dt;
+    if (Math.hypot(x, z) > 15) rumo = Math.atan2(-x, -z);
+    fase = (fase + dt / A.duracaoPasso(vel)) % 1;
+    let pose = A.locomocao(vel, fase, tempo), noAr = false;
+    if (!['parado', 'andar', 'correr'].includes(acao)) {
+      const t = def.loop ? tAcao % def.dur : Math.min(tAcao, def.dur);
+      pose = A.misturar(pose, def.fn(t), Math.min(1, tAcao / 0.3));
+      noAr = !!def.noAr && t > def.noAr[0] && t < def.noAr[1];
+      if (!def.loop && tAcao > def.dur + 0.3) { acao = 'parado'; marcar(); }
+    }
+    A.aplicarPose(rig, pose, { x, z, rumo, chaoY: altura(x, z) });
+    if (pes) A.pesNoTerreno(rig, altura, { dt, noAr });
+    info.textContent = (pes ? 'Pés no terreno: ligado' : 'Pés no terreno: desligado (pose de chão plano)') + ' · toque nos botões';
+    const h = ossos.Hips.position;
+    const ca = rumo + 1.9;   // câmera de lado, um pouco acima
+    camera.position.set(h.x + Math.sin(ca) * 4.8, h.y + 0.5, h.z + Math.cos(ca) * 4.8); camera.lookAt(h.x, h.y - 0.4, h.z);
+    sol.position.set(h.x + 2, h.y + 4, h.z + 3); sol.target.position.copy(h);
+    renderer.render(cena, camera);
+    requestAnimationFrame(quadro);
+  }
+  function redimensionar() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+  addEventListener('resize', redimensionar); redimensionar();
+  window.demo = { rig, ossos, altura, A };
+  quadro();
+})();
+</script>
+</body>
+</html>
