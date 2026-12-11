@@ -1,0 +1,17 @@
+{
+  "name": "labirintos",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Labirinto": { "$path": "src/ReplicatedStorage/Labirinto" }
+    },
+    "ServerScriptService": {
+      "LabirintoServer": { "$path": "src/ServerScriptService/LabirintoServer.server.lua" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "LabirintoUI": { "$path": "src/StarterPlayer/StarterPlayerScripts/LabirintoUI.client.lua" }
+      }
+    }
+  }
+}
